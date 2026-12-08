@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.0",
+  "lesson_metadata": {
+    "lesson_id": "en_gram_sub_001",
+    "topic": "To Be Questions & Subject-Verb Agreement",
+    "level": "A1"
+  },
+  "template": {
+    "structure": "{vocative_prefix} {wh_word} {auxiliary} {subject} {complement} {time_modifier}?",
+    "default_tokens": {
+      "vocative_prefix": "",
+      "wh_word": "How",
+      "auxiliary": "are",
+      "subject": "you",
+      "complement": "",
+      "time_modifier": ""
+    },
+    "base_display": "How are you?"
+  },
+  "slots": {
+    "subject": {
+      "label": "فاعل جمله",
+      "is_target_for_drill": true,
+      "options": [
+        {
+          "id": "sub_1",
+          "text": "you",
+          "traits": { "person": "2nd", "number": "singular_or_plural" }
+        },
+        {
+          "id": "sub_2",
+          "text": "the engineer",
+          "traits": { "person": "3rd", "number": "singular" }
+        },
+        {
+          "id": "sub_3",
+          "text": "Michael's aunt",
+          "traits": { "person": "3rd", "number": "singular" }
+        },
+        {
+          "id": "sub_4",
+          "text": "your cousins",
+          "traits": { "person": "3rd", "number": "plural" }
+        }
+      ]
+    },
+    "auxiliary": {
+      "label": "فعل کمکی",
+      "is_dependent": true,
+      "controlled_by": "subject",
+      "options": [
+        { "id": "aux_am", "text": "am" },
+        { "id": "aux_is", "text": "is" },
+        { "id": "aux_are", "text": "are" }
+      ]
+    }
+  },
+  "dependency_rules": [
+    {
+      "trigger_slot": "subject",
+      "condition": { "person": "3rd", "number": "singular" },
+      "effects": [
+        {
+          "target_slot": "auxiliary",
+          "set_value": "is",
+          "explanation_fa": "برای سوم شخص مفرد، فعل کمکی به is تغییر می‌کند."
+        }
+      ]
+    },
+    {
+      "trigger_slot": "subject",
+      "condition": { "number": "plural" },
+      "effects": [
+        {
+          "target_slot": "auxiliary",
+          "set_value": "are",
+          "explanation_fa": "برای فاعل‌های جمع، فعل کمکی به شکل are باقی می‌ماند."
+        }
+      ]
+    },
+    {
+      "trigger_slot": "subject",
+      "condition": { "person": "1st", "number": "singular" },
+      "effects": [
+        {
+          "target_slot": "auxiliary",
+          "set_value": "am",
+          "explanation_fa": "برای اول شخص مفرد (I)، فعل کمکی به am تغییر می‌کند."
+        }
+      ]
+    }
+  ],
+  "expansion_layers": [
+    {
+      "layer_id": "exp_time",
+      "name": "افزودن قید زمان",
+      "unlock_after_streak": 3,
+      "target_slot": "time_modifier",
+      "options": ["today", "these days", "right now"],
+      "transformation_rule": {
+        "capitalize_first_word": true
+      }
+    },
+    {
+      "layer_id": "exp_vocative",
+      "name": "مخاطب قرار دادن مستقیم",
+      "unlock_after_streak": 5,
+      "target_slot": "vocative_prefix",
+      "options": ["Aunt Sarah,", "Guys,", "Dr. Smith,"],
+      "transformation_rule": {
+        "lowercase_next_slot": "wh_word"
+      }
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+# FIXTURE item catalog — placeholder pending OPEN-04 (real inventory source + license).
+# Structure matches the importer contract; replace with the licensed source.
+target_lang: en
+source_lang: fa
+items:
+  - id: w1
+    type: word
+    form: ticket
+    cefr_estimate: A1
+    frequency_rank: 1200
+    prerequisites: []
+    tags: [travel, airport]
+    l1_notes:
+      transfer_risk: "بلیت vs ticket — جمع بستن با -s فراموش می‌شود"
+      common_errors: ["two ticket", "a tickets"]
+  - id: w2
+    type: word
+    form: gate
+    cefr_estimate: A2
+    frequency_rank: 2200
+    prerequisites: []
+    tags: [travel, airport]
+  - id: w3
+    type: word
+    form: delay
+    cefr_estimate: B1
+    frequency_rank: 3100
+    prerequisites: []
+    tags: [travel, airport]
+  - id: w4
+    type: chunk
+    form: "could I have"
+    cefr_estimate: A2
+    frequency_rank: 800
+    prerequisites: []
+    tags: [functions, polite-request]
+    l1_notes:
+      transfer_risk: "معادل مستقیم «می‌توانم داشته باشم» ترجمه می‌شود؛ فرم مستقل جاافتاده است"
+      common_errors: ["can I have got", "could I take"]
+  - id: w5
+    type: chunk
+    form: "check in"
+    cefr_estimate: A2
+    frequency_rank: 1500
+    prerequisites: [w1]
+    tags: [travel, airport]
+  - id: w6
+    type: pattern
+    form: "Is there a ___ near here?"
+    cefr_estimate: A1
+    frequency_rank: 500
+    prerequisites: []
+    tags: [functions, directions]
+  - id: w7
+    type: function
+    form: asking for directions
+    cefr_estimate: A2
+    frequency_rank: null
+    prerequisites: [w6]
+    tags: [functions, directions]
+  - id: w8
+    type: word
+    form: menu
+    cefr_estimate: A1
+    frequency_rank: 2600
+    prerequisites: []
+    tags: [food, restaurant]
+  - id: w9
+    type: chunk
+    form: "I'd like to order"
+    cefr_estimate: A2
+    frequency_rank: 900
+    prerequisites: [w8]
+    tags: [food, restaurant]
+    l1_notes:
+      transfer_risk: "I would like → I'd like؛ حذف contraction رایج است"
+      common_errors: ["I would like order", "I like to order"]
+  - id: w10
+    type: word
+    form: receipt
+    cefr_estimate: B1
+    frequency_rank: 4200
+    prerequisites: []
+    tags: [shopping]
+    l1_notes:
+      transfer_risk: "تلفظ /ɪ/ در سیلاب اول: /rɪˈsiːt/"
+      common_errors: ["receit"]
+  - id: w11
+    type: sound
+    form: "/θ/ vs /s/ (think/sink)"
+    cefr_estimate: A1
+    frequency_rank: null
+    prerequisites: []
+    tags: [pronunciation]
+    l1_notes:
+      transfer_risk: "فارسی /θ/ ندارد؛ با /s/ یا /t/ جایگزین می‌شود"
+      common_errors: ["sink for think"]
+  - id: w12
+    type: word
+    form: baggage
+    cefr_estimate: B1
+    frequency_rank: 3800
+    prerequisites: [w1]
+    tags: [travel, airport]

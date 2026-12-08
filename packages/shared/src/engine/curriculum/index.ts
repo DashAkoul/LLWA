@@ -12,4 +12,5 @@ export * from './state-machines.js';
 export * from './mastery.js';
 export * from './budget.js';
 export * from './sizing.js';
+export * from './content.js';
 export * from './adapters.js';

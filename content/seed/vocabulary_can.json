@@ -1,0 +1,441 @@
+{
+  "word": "can",
+  "pronunciations": {
+    "us": {
+      "ipa": "/kən; strong kæn/",
+      "audio_url": "https://example.com/audio/us/can.mp3"
+    },
+    "uk": {
+      "ipa": "/kən; strong kæn/",
+      "audio_url": "https://example.com/audio/uk/can.mp3"
+    }
+  },
+  "word_family": {
+    "modal_verb": ["can", "could"],
+    "noun": ["can", "cannery", "canning"],
+    "verb": ["can", "canned", "canning"],
+    "adjective": ["canned"]
+  },
+  "entries": [
+    {
+      "entry_number": 1,
+      "part_of_speech": "modal verb",
+      "cefr_level": "A1",
+      "frequency": {
+        "spoken": "S1",
+        "written": "W1"
+      },
+      "grammar_notes": "Negative short form: can't. Past form: could. Used before the base form of the main verb without 'to'.",
+      "senses": [
+        {
+          "sense_number": 1,
+          "signpost": "ability",
+          "register": "spoken & written",
+          "definition_en": "to be able to do something or to know how to do something",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "توانستن، بلد بودن"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "You can swim, can’t you?",
+              "translation": "تو می‌توانی شنا کنی، اینطور نیست؟",
+              "audio_url": "https://example.com/audio/ex/can_1_1_1.mp3"
+            },
+            {
+              "sentence": "Gabriella can speak French fluently.",
+              "translation": "گابریلا می‌تواند روان فرانسوی صحبت کند.",
+              "audio_url": "https://example.com/audio/ex/can_1_1_2.mp3"
+            }
+          ],
+          "synonyms": ["be able to", "be capable of", "have the ability to"],
+          "antonyms": ["cannot", "be unable to"],
+          "collocations": ["do all you can", "speak fluently"]
+        },
+        {
+          "sense_number": 2,
+          "signpost": "requesting",
+          "register": "spoken",
+          "definition_en": "used to ask someone to do something or give you something",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "درخواست کردن (ممکن است...؟ / می‌شود...؟)"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "Can I have a drink, please?",
+              "translation": "ممکن است یک نوشیدنی به من بدهید، لطفاً؟",
+              "audio_url": "https://example.com/audio/ex/can_1_2_1.mp3"
+            },
+            {
+              "sentence": "Can you help me lift this box?",
+              "translation": "می‌توانی کمکم کنی این جعبه را بلند کنم؟",
+              "audio_url": "https://example.com/audio/ex/can_1_2_2.mp3"
+            }
+          ],
+          "synonyms": ["could", "may"],
+          "antonyms": [],
+          "collocations": ["Can I have...", "Can you help me..."]
+        },
+        {
+          "sense_number": 3,
+          "signpost": "allowed to",
+          "register": "spoken & written",
+          "definition_en": "to be allowed to do something or to have the right or power to do something",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "اجازه داشتن، مجاز بودن"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "You can’t park here – it’s a no parking zone.",
+              "translation": "شما نمی‌توانید (اجازه ندارید) اینجا پارک کنید – منطقه پارک ممنوع است.",
+              "audio_url": "https://example.com/audio/ex/can_1_3_1.mp3"
+            }
+          ],
+          "synonyms": ["be allowed to", "be permitted to", "may"],
+          "antonyms": ["must not", "be forbidden to"],
+          "collocations": []
+        },
+        {
+          "sense_number": 4,
+          "signpost": "possibility",
+          "register": "spoken & written",
+          "definition_en": "used to say that something is possible",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "امکان داشتن، محتمل بودن"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "I am confident a solution can be found.",
+              "translation": "مطمئنم که می‌توان راه‌حلی پیدا کرد.",
+              "audio_url": "https://example.com/audio/ex/can_1_4_1.mp3"
+            }
+          ],
+          "synonyms": ["could", "may", "might"],
+          "antonyms": ["cannot"],
+          "collocations": ["there can be no doubt"]
+        },
+        {
+          "sense_number": 5,
+          "signpost": "seeing/hearing etc",
+          "register": "spoken & written",
+          "definition_en": "used with verbs like 'see', 'hear', 'feel', 'taste', 'smell' and thinking verbs",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "حس کردن / درک کردن (همراه با افعال حسی و ذهنی)"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "Can you smell something burning?",
+              "translation": "بوی سوختگی به مشامت می‌رسد؟",
+              "audio_url": "https://example.com/audio/ex/can_1_5_1.mp3"
+            }
+          ],
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": ["can see", "can hear", "can smell", "can remember"]
+        },
+        {
+          "sense_number": 6,
+          "signpost": "not true",
+          "register": "spoken & written",
+          "grammar_pattern": "[in negatives]",
+          "definition_en": "used to say that you do not believe that something is true",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "امکان ندارد / محال است (در جملات منفی)"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "This can’t be the right road.",
+              "translation": "امکان ندارد این جاده درست باشد.",
+              "audio_url": "https://example.com/audio/ex/can_1_6_1.mp3"
+            }
+          ],
+          "synonyms": ["must not be"],
+          "antonyms": ["must be"],
+          "collocations": ["can't be right", "can't be easy"]
+        },
+        {
+          "sense_number": 7,
+          "signpost": "should not",
+          "register": "spoken & written",
+          "grammar_pattern": "[in questions and negatives]",
+          "definition_en": "used to say that someone should not or must not do something",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "نباید / جایز نیست"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "You can’t expect the world to change overnight.",
+              "translation": "نمی‌توانی (نباید) انتظار داشته باشی دنیا یک‌شبه تغییر کند.",
+              "audio_url": "https://example.com/audio/ex/can_1_7_1.mp3"
+            }
+          ],
+          "synonyms": ["should not", "must not"],
+          "antonyms": [],
+          "collocations": ["can't blame someone"]
+        },
+        {
+          "sense_number": 8,
+          "signpost": "surprise/anger",
+          "register": "spoken",
+          "grammar_pattern": "[usually in questions and negatives]",
+          "definition_en": "used when you are surprised or angry",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "مگر می‌شود! (برای بیان تعجب یا عصبانیت)"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "You can’t be serious!",
+              "translation": "شوخی می‌کنی! (امکان ندارد جدی باشی!)",
+              "audio_url": "https://example.com/audio/ex/can_1_8_1.mp3"
+            }
+          ],
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": ["You can't be serious!", "How can you..."]
+        },
+        {
+          "sense_number": 9,
+          "signpost": "sometimes",
+          "register": "spoken & written",
+          "definition_en": "used to say what sometimes happens or how someone sometimes behaves",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "گاهی اوقات بودن / شدن"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "It can be quite cold here at night.",
+              "translation": "شب‌ها اینجا می‌تواند (گاهی) کاملاً سرد شود.",
+              "audio_url": "https://example.com/audio/ex/can_1_9_1.mp3"
+            }
+          ],
+          "synonyms": ["sometimes"],
+          "antonyms": [],
+          "collocations": ["can be quite...", "can be really..."]
+        },
+        {
+          "sense_number": 10,
+          "signpost": "giving orders",
+          "register": "spoken",
+          "definition_en": "used to tell someone in an angry way to do something",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "دستور دادن با عصبانیت"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "And you can stop that quarrelling, the pair of you.",
+              "translation": "و شما دو نفر همین الان آن جروبحث را تمام کنید.",
+              "audio_url": "https://example.com/audio/ex/can_1_10_1.mp3"
+            }
+          ],
+          "synonyms": ["must"],
+          "antonyms": [],
+          "collocations": []
+        }
+      ],
+      "idioms": [
+        {
+          "phrase": "no can do",
+          "register": "informal",
+          "definition_en": "used to say that you cannot do what someone has asked you to do",
+          "translation": "نمیشه / از دستم برنمیاد",
+          "example": "Sorry, no can do – I'm completely booked this week."
+        }
+      ]
+    },
+    {
+      "entry_number": 2,
+      "part_of_speech": "noun",
+      "cefr_level": "A2",
+      "frequency": {
+        "spoken": "S2",
+        "written": null
+      },
+      "grammar_notes": "[countable]",
+      "senses": [
+        {
+          "sense_number": 1,
+          "signpost": "food/drink container",
+          "register": "spoken & written",
+          "definition_en": "a metal container in which food or drink is preserved without air",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "قوطی فلزی (نوشابه یا کنسرو)"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "All we’ve got is a couple of cans of soup.",
+              "translation": "تنها چیزی که داریم دو تا قوطی کنسرو سوپ است.",
+              "audio_url": "https://example.com/audio/ex/can_2_1_1.mp3"
+            }
+          ],
+          "synonyms": ["tin"],
+          "antonyms": [],
+          "collocations": ["a Coke can", "a can of soup", "trash can"]
+        },
+        {
+          "sense_number": 2,
+          "signpost": "spray container",
+          "register": "spoken & written",
+          "definition_en": "a special metal container that keeps liquid under pressure, released as a spray",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "قوطی اسپری"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "a can of hairspray",
+              "translation": "یک قوطی اسپری مو",
+              "audio_url": "https://example.com/audio/ex/can_2_2_1.mp3"
+            }
+          ],
+          "synonyms": ["aerosol", "spray can"],
+          "antonyms": [],
+          "collocations": ["a can of hairspray", "a can of deodorant"]
+        },
+        {
+          "sense_number": 3,
+          "signpost": "liquid container",
+          "register": "American English",
+          "definition_en": "a metal container with a lid that can be removed, used for holding liquid",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "ظرف فلزی درب‌دار (مثل قوطی رنگ)"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "Two large cans of paint ought to be enough.",
+              "translation": "دو قوطی بزرگ رنگ باید کافی باشد.",
+              "audio_url": "https://example.com/audio/ex/can_2_3_1.mp3"
+            }
+          ],
+          "synonyms": ["tin"],
+          "antonyms": [],
+          "collocations": ["cans of paint", "watering can"]
+        }
+      ],
+      "idioms": [
+        {
+          "phrase": "a can of worms",
+          "register": "informal",
+          "definition_en": "a situation that causes a lot of problems when you start to deal with it",
+          "translation": "ماجرای پر دردسر / قوز بالا قوز",
+          "example": "Opening that investigation opened a whole can of worms."
+        },
+        {
+          "phrase": "in the can",
+          "register": "informal",
+          "definition_en": "if a film or television program is in the can, it has been finished and is ready to be shown",
+          "translation": "آماده پخش (فیلم یا برنامه)",
+          "example": "We have six episodes already in the can."
+        },
+        {
+          "phrase": "carry the can",
+          "register": "British English, informal",
+          "definition_en": "to take the blame or responsibility for something that goes wrong",
+          "translation": "کاسه کوزه‌ها سر کسی شکستن / تقصیر را به گردن گرفتن",
+          "example": "Why should I have to carry the can for his mistakes?"
+        }
+      ]
+    },
+    {
+      "entry_number": 3,
+      "part_of_speech": "verb",
+      "cefr_level": "B2",
+      "frequency": {
+        "spoken": null,
+        "written": null
+      },
+      "grammar_notes": "(canned, canning) [transitive] American English",
+      "senses": [
+        {
+          "sense_number": 1,
+          "signpost": "preserve food",
+          "register": "American English",
+          "definition_en": "to preserve food by putting it into a metal container from which all the air is removed",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "کنسرو کردن"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "They can fresh peaches every summer.",
+              "translation": "آن‌ها هر تابستان هلوهای تازه را کنسرو می‌کنند.",
+              "audio_url": "https://example.com/audio/ex/can_3_1_1.mp3"
+            }
+          ],
+          "synonyms": ["tin", "preserve"],
+          "antonyms": [],
+          "collocations": ["can fruit", "can vegetables"]
+        },
+        {
+          "sense_number": 2,
+          "signpost": "dismiss from job",
+          "register": "informal",
+          "definition_en": "to dismiss someone from a job",
+          "translations": [
+            {
+              "target_language": "fa",
+              "meaning": "اخراج کردن"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "Did you hear that they canned Linda?",
+              "translation": "شنیدی لیندا را اخراج کردند؟",
+              "audio_url": "https://example.com/audio/ex/can_3_2_1.mp3"
+            }
+          ],
+          "synonyms": ["sack", "fire", "dismiss"],
+          "antonyms": ["hire", "employ"],
+          "collocations": []
+        }
+      ],
+      "idioms": [
+        {
+          "phrase": "can it!",
+          "register": "spoken, informal",
+          "definition_en": "used to tell someone rudely to stop talking or making a noise",
+          "translation": "خفه شو! / بس کن!",
+          "example": "Oh, can it! I don't want to hear your excuses."
+        }
+      ]
+    }
+  ]
+}

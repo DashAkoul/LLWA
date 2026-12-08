@@ -8,6 +8,10 @@ The long-term path (goal → steps → weekly cycles → daily lessons) is desig
 versioned. Each cycle adapts only inside that map, driven by recorded evidence of what the
 learner actually did — never by the model re-inventing the route.
 
+> **Where to start:** [`docs/PLAN.md`](docs/PLAN.md) is the single map of *what exists
+> today* (AS-IS, backed by code and tests) versus *what we are building* (TARGET, described
+> in [`docs/spec/`](docs/spec/README.md)). Do not read the specs as project status.
+
 ---
 
 ## Repository layout

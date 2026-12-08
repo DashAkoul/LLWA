@@ -31,6 +31,7 @@ LLWA «نقشه + اجرای تطبیقی» دارد، ولی تا امروز ه
 | `mastery.ts` | تثبیت آیتم، عبور گره، تصمیم چرخه، ترکیب remediation، تشخیص |
 | `budget.ts` | بودجهٔ مرور، انتخاب مرور، سقف آیتم تازه، `planLessonLoad` |
 | `sizing.ts` | `estimateCycles` — برآورد بازه‌ای مسیر + فرض‌ها |
+| `content.ts` | چرخهٔ عمر نسخهٔ محتوا (`draft→…→published`)، نرمال‌سازی/اثر انگشت، حذف تکراری، دروازهٔ اعتبارسنجی محتوا |
 | `adapters.ts` | پل به `LearningMap` فعلی LLWA + `validateLearningMap` |
 
 همه‌چیز **بدون I/O** است: نه DB، نه HTTP، نه provider. بنابراین در Worker، در
@@ -89,7 +90,8 @@ const load = planLessonLoad({ lessonMinutes: 15, due, rules: DEFAULT_LESSON_RULE
 ## چه چیزی هنوز وصل نیست
 
 این پورت، **لایهٔ محاسباتی و ذخیره‌سازی** را می‌دهد؛ مسیرهای API عمداً دست
-نخورده‌اند تا رفتار فعلی محصول تغییر نکند. برای فعال‌سازی کامل:
+نخورده‌اند تا رفتار فعلی محصول تغییر نکند. ترتیب دقیق اتصال در
+[`docs/PLAN.md`](PLAN.md) فازهای ۱ تا ۳ آمده است.
 
 1. `ai-planner` باید نقشه را با `validateLearningMap` بسنجد و در صورت خطا
    دوباره تولید کند (به‌جای ذخیرهٔ خروجی نامعتبر).
@@ -97,5 +99,7 @@ const load = planLessonLoad({ lessonMinutes: 15, due, rules: DEFAULT_LESSON_RULE
    تصمیم بعد از روز ۷ را تعیین کند.
 3. مسیر مرور (`handleDueReviews`) می‌تواند `planLessonLoad` را برای بودجه و
    سقف آیتم تازه صدا بزند.
+4. کتابخانهٔ محتوا باید `transitionItemContent` و `validateItemContent` را در
+   مسیر تولید/بازبینی/انتشار صدا بزند (فاز ۱).
 
 هر سه مورد تغییر رفتار محصول است و نیاز به تأیید صریح دارد.

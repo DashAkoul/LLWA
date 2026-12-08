@@ -196,7 +196,8 @@ export type IssueCode =
   | 'BAD_ORDER'
   | 'BAD_CRITERIA'
   | 'MISSING_PREREQ'
-  | 'MISSING_STAGE';
+  | 'MISSING_STAGE'
+  | 'CONTENT_INVALID';
 
 export interface CurriculumIssue {
   code: IssueCode;
