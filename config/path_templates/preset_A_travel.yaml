@@ -1,0 +1,30 @@
+# DRAFT goal-archetype template (agent-drafted per P-03; expert review pending OPEN-01 part 2).
+# Preset A quick-start: travel & everyday conversation.
+id: preset_A_travel_draft
+version: 1
+status: draft
+goal_archetype: travel
+target_lang: en
+source_lang: fa
+stations:
+  - ordinal: 1
+    title: "Airport and arrivals"
+    can_do:
+      - "می‌توانم در فرودگاه چک‌این کنم و درباره پرواز تأخیری سوال کنم"
+    item_ids: [w1, w2, w3, w4, w5]
+    est_lessons: {min: 6, max: 10}
+  - ordinal: 2
+    title: "Getting around"
+    can_do:
+      - "می‌توانم مسیریابی کنم و وسایل نقلیه عمومی را بگیرم"
+    item_ids: [w6, w7]
+    est_lessons: {min: 4, max: 8}
+  - ordinal: 3
+    title: "Food and payment"
+    can_do:
+      - "می‌توانم غذا سفارش دهم و پرداخت را انجام دهم"
+    item_ids: [w8, w9, w10]
+    est_lessons: {min: 4, max: 8}
+assumptions:
+  - "day minutes from learner profile"
+  - "starting level from placement"

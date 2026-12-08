@@ -37,6 +37,8 @@
 | رسانه | TTS + S3 | `routes/media.ts`، `services/tts.ts` |
 | تست | ۷۶ تست edge + ۱۷۳ تست shared | `npm test` |
 | **موتور برنامه (جدید، وصل‌نشده)** | `@llwa/shared/curriculum` + جداول `roadmaps`/`plan_nodes`/`roadmap_amendments` | `packages/shared/src/engine/curriculum/**`، `0019_curriculum.sql` |
+| پارامترها | مقادیر **در کد هاردکد** شده: `DEFAULT_MASTERY`، `DEFAULT_CYCLE_RULES`، `DEFAULT_LESSON_RULES` (زیرمجموعهٔ هم‌ارز `config/parameters.yaml`) | `curriculum/types.ts` |
+| قالب‌های مسیر | `config/path_templates/preset_{A,B}_*.yaml` — **داده است، خوانده نمی‌شود** | `config/path_templates/**` |
 
 نکتهٔ مهم: ردیف آخر **AS-IS است ولی در مسیر محصول نیست** — کد و تست دارد، اما
 هیچ روتی آن را صدا نمی‌زند. تا فاز ۳، رفتار محصول تغییر نمی‌کند.
@@ -76,6 +78,16 @@ Roadmap(Endpoint) → Station → Step → Cycle → DailyLesson، چهار مو
 ### ۲.۴ تغییر معماری کلیدی
 `lessons.part_1_data`/`part_2_data` باید **خروجی مونتاژ** باشد، نه خروجی مدل.
 AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برنامه نمی‌گیرد.
+
+### ۲.۵ پارامترها = داده، نه کد
+منبع هدف: `config/parameters.yaml` (هر مقدار با برچسب «فرضیه؛ با دادهٔ پایلوت
+کالیبره شود»). امروز فقط سه بلوک آن به‌صورت `DEFAULT_*` در `curriculum/types.ts`
+هاردکد شده و **هم‌ارز** است؛ بقیهٔ بلوک‌ها (`structure_caps`، `review`،
+`input_policy`، `placement`، `content`) هیچ معادلی در کد ندارند. GAP: پارامترها
+باید نسخه‌دار و قابل‌تغییر بدون انتشار باشند (DB-backed)، و هیچ عدد جادویی در
+منطق نماند. این کار در فاز ۳ (همراه اتصال موتور) انجام می‌شود، نه زودتر.
+**قاعده:** `parameters.yaml` سند هدف است؛ تا وقتی کد آن را نمی‌خواند، تغییر آن
+هیچ اثری روی محصول ندارد و نباید به‌عنوان «تنظیمات فعال» تلقی شود.
 
 ## ۳. GAP — فاصله، invariant به invariant
 
@@ -157,3 +169,9 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
 |---|---|---|---|
 | 2026-12-08 | پیش‌فاز | `30e5f76` | موتور برنامه + جداول ۰۰۱۹ (AS-IS، وصل‌نشده) |
 | 2026-12-08 | پیش‌فاز | — | کتابخانهٔ محتوا در `curriculum/content.ts` (AS-IS، وصل‌نشده) |
+| 2026-12-08 | پیش‌فاز | `4dadc00` | انتقال `docs/spec/` + `content/seed/` + همین سند |
+| 2026-12-08 | پیش‌فاز | (این کامیت) | انتقال `config/parameters.yaml`، `config/path_templates/`، `docs/spec/KICKOFF_REPORT.md`؛ حذف پروژهٔ موازی `ai-lang-app` (لوکال + گیت‌هاب) پس از تأیید بستهٔ پشتیبان |
+
+**وضعیت فاز ۰:** حذف پروژهٔ موازی و آرشیو ✅ انجام شد. باقی‌ماندهٔ فاز ۰:
+بازنویسی `ARCHITECTURE.md` (هنوز مینی‌اپ تلگرام/Stars را توصیف می‌کند) و ثبت
+تصمیم پرداخت (تصمیم باز ۱ در §۶).

@@ -1,0 +1,30 @@
+# DRAFT goal-archetype template (agent-drafted per P-03; expert review pending OPEN-01 part 2).
+# Preset B quick-start: technical English (tutorial videos + documentation).
+id: preset_B_technical_draft
+version: 1
+status: draft
+goal_archetype: technical
+target_lang: en
+source_lang: fa
+stations:
+  - ordinal: 1
+    title: "Reading documentation"
+    can_do:
+      - "می‌توانم یک صفحه مستندات سطح A2 را بدون ترجمه بفهمم"
+    item_ids: [w1, w6, w7, w10]
+    est_lessons: {min: 6, max: 10}
+  - ordinal: 2
+    title: "Following video tutorials"
+    can_do:
+      - "می‌توانم ویدیوی آموزشی کوتاه را با زیرنویس دنبال کنم"
+    item_ids: [w2, w3, w5]
+    est_lessons: {min: 4, max: 8}
+  - ordinal: 3
+    title: "Pronunciation for technical terms"
+    can_do:
+      - "اصطلاحات فنی پرتکرار را درست تلفظ می‌کنم"
+    item_ids: [w11]
+    est_lessons: {min: 2, max: 4}
+assumptions:
+  - "day minutes from learner profile"
+  - "domain vocabulary refined by learner tech_domain"
