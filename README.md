@@ -12,6 +12,13 @@ learner actually did — never by the model re-inventing the route.
 > today* (AS-IS, backed by code and tests) versus *what we are building* (TARGET, described
 > in [`docs/spec/`](docs/spec/README.md)). Do not read the specs as project status.
 
+> **Before changing anything:** read [`AGENTS.md`](AGENTS.md) and
+> [`docs/CONTRACT.md`](docs/CONTRACT.md). The five-level hierarchy
+> (roadmap → station → step → cycle → daily lesson) is **binding**: each level is a
+> distinct entity, a daily lesson is never a plan node, and curriculum decisions are
+> deterministic — the model writes text, never the plan. `contract.test.ts` enforces this
+> against both the code and the SQL constraint.
+
 ---
 
 ## Repository layout

@@ -6,6 +6,7 @@
  * بدون هیچ mock اجرا کرد.
  */
 export * from './types.js';
+export * from './contract.js';
 export * from './criteria.js';
 export * from './coverage.js';
 export * from './state-machines.js';
