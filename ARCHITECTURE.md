@@ -1,83 +1,170 @@
-# معماری نهایی و تصمیمات قفل‌شده (Locked Decisions)
+# معماری LLWA — وضعیت موجود
 
-> این سند مکمل «سند جامع معماری فنی» است و ابهامات را قطعی می‌کند.
+> **این سند AS-IS است.** فقط چیزی را توصیف می‌کند که امروز در کد وجود دارد و
+> می‌شود آن را اجرا کرد. آنچه *می‌خواهیم بسازیم* در `docs/spec/` است و فاصلهٔ
+> بین این دو در `docs/PLAN.md` ثبت می‌شود. اگر این سند و کد اختلاف داشتند،
+> **کد حاکم است** و این سند باید اصلاح شود.
+>
+> آخرین بازنویسی: 2026-12-08 — نسخهٔ قبلی معماری یک **Telegram Mini App**
+> را توصیف می‌کرد که دیگر وجود ندارد؛ تصمیم‌های منسوخ در §۹ آرشیو شده‌اند.
 
-## ۱. تصمیمات تاییدشده توسط کارفرما
+## ۱. تصویر کلی
 
-| موضوع | تصمیم قفل‌شده |
+```
+┌─────────────────────┐   ┌──────────────────┐   ┌────────────────────┐
+│ mobile/             │   │ apps/admin       │   │ apps/site          │
+│ Expo / React Native │   │ Vite + React     │   │ HTML استاتیک       │
+│ اندروید + iOS       │   │ کنسول مدیریت     │   │ سایت/حریم/قوانین   │
+└──────────┬──────────┘   └────────┬─────────┘   └─────────┬──────────┘
+           │  HTTPS + Bearer JWT   │                       │
+           └───────────┬───────────┘                       │ (workers/site)
+                       ▼                                   ▼
+          ┌────────────────────────────┐          ┌──────────────────┐
+          │ workers/edge               │          │ Cloudflare       │
+          │ Cloudflare Worker          │          │ (استاتیک)        │
+          │ ۹ ماژول روت، ۶۷ هندلر      │          └──────────────────┘
+          │ rate limit + فیلتر prompt  │
+          └───┬────────────┬───────────┘
+              │            │
+              ▼            ▼
+      ┌──────────────┐  ┌──────────────────────────────┐
+      │ Supabase     │  │ ارائه‌دهندگان AI (چندتایی،   │
+      │ Postgres+RLS │  │ با fallback) + QStash (async)│
+      └──────────────┘  └──────────────────────────────┘
+```
+
+نکتهٔ مهم: **کلاینت هیچ‌وقت مستقیم با دیتابیس یا ارائه‌دهندهٔ AI حرف نمی‌زند.**
+همهٔ دسترسی‌ها از Worker می‌گذرد و Worker با service-role به Postgres وصل
+می‌شود. کلید AI هم فقط روی سرور است.
+
+## ۲. اجزای مخزن
+
+| مسیر | چیست | چطور اجرا می‌شود |
+|---|---|---|
+| `mobile/` | اپ Expo (expo-router)، اندروید + iOS. **workspace نیست** | `npm run dev:mobile` |
+| `workers/edge/` | تنها API محصول. Hono-less، dispatch دستی در `src/index.ts` | `npm run dev:edge` |
+| `apps/admin/` | کنسول مدیریت (Vite + React + TS) | `npm run dev:admin` |
+| `apps/site/` | سایت استاتیک: `index`، `privacy`، `terms`، `styles`، `_headers` | استاتیک، build ندارد |
+| `workers/site/` | فقط `wrangler.toml` برای سرو همان استاتیک | `wrangler deploy` |
+| `packages/shared/` | تایپ‌ها، schemaهای Zod، موتور مرور، **موتور برنامه** | `npm run build:shared` |
+| `supabase/migrations/` | ۲۰ مهاجرت SQL (شمارهٔ ۰۰۰۰ تا ۰۰۱۹) | `docs/DATABASE-SETUP.md` |
+| `config/` | `parameters.yaml` + `config/path_templates/` — **داده، فعلاً خوانده نمی‌شود** | — |
+| `content/seed/` | آیتم‌های نمونه و درس‌های JSON | — |
+| `scripts/` | `deploy-edge.sh`، `deploy-admin.sh` | `npm run deploy:all` |
+
+workspaceهای npm: `apps/*`، `workers/*`، `packages/*`. پوشهٔ `mobile/` عمداً
+بیرون است و با `--prefix` اجرا می‌شود (وابستگی‌های Expo با hoisting سازگار نیست).
+
+## ۳. جریان یک درخواست
+
+```
+اپ موبایل
+  │  Authorization: Bearer <JWT گوگل>
+  ▼
+workers/edge/src/index.ts
+  ├─ ۱. rate limit
+  ├─ ۲. فیلتر prompt injection (روی ورودی متنی)
+  ├─ ۳. مسیر‌یابی به یکی از ۹ ماژول routes/
+  └─ ۴. اعتبارسنجی بدنه با Zod (packages/shared/schemas)
+        ▼
+   Supabase Postgres  ──  پاسخ JSON
+   یا QStash           ──  کار سنگین async (تولید چرخه/درس)
+   یا ارائه‌دهندهٔ AI   ──  فقط از سمت سرور
+```
+
+ماژول‌های روت: `auth`، `learn`، `media`، `store`، `support`، `messages`،
+`admin`، `admin-ai`، `admin-console`.
+
+## ۴. مدل داده (۲۰ مهاجرت)
+
+| حوزه | جداول شاخص |
 |---|---|
-| محدوده فاز اول | کل MVP قابل اجرا (Frontend + Edge Worker + Supabase + Admin + AI Engine با mock) |
-| امنیت | HMAC validation روی `initData` + TLS 1.3 + JWT کوتاه‌عمر. رمزنگاری payload به‌عنوان لایه دوم اختیاری |
-| پرداخت | فقط **Telegram Stars** در نسخه اول. زرین‌پال و rبات رسید در فاز بعد (کد به‌صورت interface آماده است) |
-| هدیه اشتراک | پنل ادمین باید امکان **اهدای دستی اشتراک** متناسب با هر ۵ پلن را داشته باشد |
-| i18n | چندزبانه. پیش‌فرض = زبان تلگرام کاربر + امکان انتخاب دستی در اولین ورود |
+| هویت | `users` (هویت = `users.id`؛ گوگل با `provider_sub`)، `0015_google_auth.sql` |
+| اشتراک و پول | `subscriptions`، پلن‌ها، سکه/دفتر تراکنش |
+| یادگیری | `cycles`، `lessons` (`part_1_data`/`part_2_data` به‌صورت jsonb)، `lexical_boxes` |
+| محتوا | `lexicon_words`/`entries`/`senses`، `term_cards`، `media_files` |
+| AI | `ai_providers`، `ai_prompts` (prompt registry در DB)، vault رمزنگاری‌شده |
+| عملیات | `telemetry`، `feature_flags`، `audit_log`، پشتیبانی و پیام‌ها |
+| **موتور برنامه (جدید)** | `roadmaps`، `plan_nodes`، `roadmap_amendments` — `0019_curriculum.sql` |
 
-## ۲. تحلیل امنیتی صادقانه (مهم)
+**RLS:** از `0002_rls.sql` فعال است. Worker با service-role کار می‌کند، پس RLS
+دروازهٔ اصلی محافظت از دادهٔ کاربر در برابر دسترسی مستقیم کلاینت است، نه
+جایگزین بررسی دسترسی در هندلرها.
 
-سند اولیه «رمزنگاری دوسویه E2E» را الزام کرده بود. در یک Telegram Mini App این الزام **از نظر امنیتی توهم‌آور** است:
+## ۵. احراز هویت و امنیت
 
-- کلید رمزنگاری باید داخل باندل فرانت‌اند باشد، پس هر کاربری که DevTools باز کند به آن دسترسی دارد.
-- هیچ محرمانگی‌ای اضافه نمی‌شود؛ فقط پیچیدگی و ریسک خطای پیاده‌سازی اضافه می‌گردد.
+- **ورود:** فقط گوگل. `idToken` در سرور با JWKS گوگل بررسی می‌شود
+  (`workers/edge/src/lib/google-auth.ts`)، `GOOGLE_CLIENT_IDS` از env.
+  هویت پایدار `provider_sub` است، نه ایمیل.
+- **ورود دمو:** مسیر توسعه، در prod خاموش.
+- **کنسول ادمین:** رمز `ADMIN_PANEL_PASSWORD` با مقایسهٔ زمان‌ثابت
+  (`auth-admin`)، و در صورت نبودِ تنظیم **fail closed**. نقش `SUPER_ADMIN`
+  از `ADMIN_EMAILS` هم قابل اعطاست.
+- **پول:** هیچ مبلغی از کلاینت پذیرفته نمی‌شود؛ قیمت و آنتایتلمنت سمت سرور
+  محاسبه می‌شود.
 
-**راه‌حل پذیرفته‌شده:**
-1. اعتبارسنجی واقعی: امضای `initData` با HMAC-SHA256 و کلید ربات (این واقعاً امن است).
-2. TLS 1.3 برای کل مسیر.
-3. توکن JWT با عمر کوتاه (۱۵ دقیقه) + refresh.
-4. Route Obfuscation + Rate limiting + فیلترینگ prompt injection.
-5. لایه رمزنگاری payload به‌صورت **اختیاری و غیرفعال** (`ENABLE_PAYLOAD_ENCRYPTION=false`) نوشته شده تا اگر خواستید فعال کنید.
+## ۶. چرخهٔ ۷ روزه و تولید محتوا (وضعیت امروز)
 
-## ۳. ساختار Monorepo
+- چرخه = ۵ روز آموزش + روز ۶ (آزمون) + روز ۷ (تثبیت).
+- **کل درس با AI تولید می‌شود**: `services/ai-planner.ts` تصمیم برنامه را هم
+  می‌گیرد و `services/ai-engine.ts` محتوا را می‌سازد؛ خروجی در
+  `lessons.part_1_data`/`part_2_data` ذخیره می‌شود.
+- مرور: Leitner ۵ خانه با بازه‌های زمانی واقعی (`packages/shared/src/engine`).
+- نقشه: مراحل قطعی از قالب با معیار سنجه‌ای (`StageCriteria`).
+- رسانه: TTS + S3 (`routes/media.ts`).
 
-```
-llwa-platform/
-├── apps/
-│   └── tma/                    # Telegram Mini App (React + TS + Vite)
-├── workers/
-│   └── edge/                   # Cloudflare Worker (API Gateway + Webhooks)
-│       └── src/
-│           ├── middleware/     # HMAC auth, rate limit, content filter
-│           ├── routes/         # auth, lesson, telemetry, store, admin, bot
-│           ├── services/       # ai engine, supabase client, qstash client
-│           └── lib/            # crypto, jwt, response helpers
-├── packages/
-│   └── shared/                 # Types, Zod schemas, lesson engine, constants
-├── supabase/
-│   └── migrations/             # SQL schema + RLS
-└── docs/                       # API contracts, deployment
-```
+این بخش همان جایی است که با هدف فاصله دارد: در هدف، درس **مونتاژ قطعی** از
+کتابخانهٔ محتواست و AI فقط شکاف کتابخانه را پر می‌کند. جزئیات در `docs/PLAN.md`
+§۲ و §۳.
 
-## ۴. جریان داده (Data Flow)
+## ۷. موتور برنامه (ساخته شده، به محصول وصل نیست)
 
-```
-Telegram Client
-   │  initData (signed) + JWT
-   ▼
-TMA (React SPA, Vercel/CF Pages)
-   │  POST /llwa74/9xkr2mqv/v1/gate?action=...
-   ▼
-Cloudflare Worker (Edge Gateway)
-   ├─ 1. Rate limit (KV / Durable Object)
-   ├─ 2. Content filter (prompt injection guard)
-   ├─ 3. JWT verify  (or initData HMAC on /auth)
-   ├─ 4. Route dispatch
-   ▼
-   ├──> Supabase Postgres (via service role)   → lesson / user / subscription
-   ├──> Upstash QStash  (async)                → cycle generation
-   └──> Multi-AI Engine                        → Gemini 2.5 Flash → fallback DeepSeek/Claude
-```
+`packages/shared/src/engine/curriculum/` — بدون I/O، فقط توابع خالص:
 
-## ۵. منطق Delta Patching و توقف تقویم
-
-- **Trigger:** پس از `POST complete-lesson` برای `day_number = 7`.
-- **محاسبه Delta:** تحلیل `telemetry` (خطاها، مکث‌ها، امتیاز روز ۶).
-- **قاعده توقف تقویم:** اگر چرخه فعال کاربر بیش از **۱۲ روز** در حالت ACTIVE مانده باشد و روز ۷ تمام نشده باشد، هیچ job جدیدی به AI فرستاده نمی‌شود (`shouldGenerateNextCycle()` در `packages/shared/src/engine`).
-- **جعبه لایتنر ۵ خانه‌ای:** داخل `part_1_data` و `part_2_data` تزریق می‌شود (`lexical_boxes` table نرخ عبور/سقوط واژه را نگه می‌دارد).
-
-## ۶. تفاوت‌های عمدی با سند اولیه
-
-| سند اولیه | پیاده‌سازی |
+| ماژول | مسئولیت |
 |---|---|
-| n8n برای orchestration | حذف شد. منطق در Edge Worker + QStash |
-| زرین‌پال + ربات رسید در MVP | به فاز ۲ موکول شد، interface آماده |
-| E2E اجباری | اختیاری و غیرفعال |
-| `skill_level` بدون مقداردهی | onboarding اجباری در اولین ورود |
+| `types.ts` | `ExitCriteria`، `ItemStateView`، `DEFAULT_MASTERY`/`CYCLE_RULES`/`LESSON_RULES` |
+| `criteria.ts` | `parseExitCriteria`، `isEvaluable` |
+| `coverage.ts` | `validateChildren` — پوشش، پیش‌نیاز، سقف اندازه |
+| `state-machines.ts` | گذارهای plan_node/cycle/roadmap، `applyAmendment` |
+| `mastery.ts` | `evaluateCycle`، `composeRemediation`، `runDiagnostics` |
+| `budget.ts` | بودجهٔ مرور، سقف آیتم تازه، `planLessonLoad` |
+| `sizing.ts` | تخمین چرخه به‌صورت **بازه** |
+| `content.ts` | ماشین حالت نسخهٔ محتوا، dedup، اعتبارسنجی |
+| `adapters.ts` | `learningMapToNodeSpecs`، `validateLearningMap` |
+
+۶۶ تست در `packages/shared/src/__tests__/curriculum.test.ts` و `content.test.ts`.
+**هیچ روتی این ماژول را صدا نمی‌زند**؛ جداول `0019` هم خالی‌اند. تا فاز ۳،
+رفتار محصول تغییر نمی‌کند. مستند طراحی: `docs/CURRICULUM-ENGINE.md`.
+
+## ۸. استقرار
+
+```bash
+npm run typecheck   # همهٔ workspaceها + mobile
+npm test            # ۷۶ تست edge + ۱۷۳ تست shared
+npm run deploy:all  # edge + admin
+```
+
+متغیرهای محیطی مهم Worker: `SUPABASE_URL`، `SUPABASE_SERVICE_ROLE`،
+`GOOGLE_CLIENT_IDS`، `ADMIN_API_TOKEN`، کلیدهای ارائه‌دهندهٔ AI، تنظیمات QStash.
+هیچ‌کدام در مخزن نیستند.
+
+## ۹. آرشیو: تصمیم‌های منسوخ (برای تاریخ، نه برای اجرا)
+
+این جدول نگه داشته می‌شود تا کسی دوباره مسیر طی‌شده را طراحی نکند. **هیچ‌کدام
+از این‌ها وضعیت فعلی نیست.**
+
+| تصمیم قدیمی | چرا منسوخ شد |
+|---|---|
+| Telegram Mini App به‌عنوان کلاینت (`apps/tma`) | با اپ نیتیو Expo جایگزین شد؛ `0018_deprecate_telegram.sql` بقایای DB را پاک کرد |
+| احراز هویت با HMAC روی `initData` | با ورود گوگل (JWKS) جایگزین شد |
+| پرداخت فقط Telegram Stars | مالک عملیاتی ندارد؛ `routes/store.ts` هنوز به `finalPriceStars` ارجاع می‌دهد — **بدهی فنی شناخته‌شده** (تصمیم باز ۱ در `PLAN.md` §۶) |
+| رمزنگاری payload به‌عنوان لایهٔ دوم | غیرفعال و بی‌مصرف؛ TLS + JWT کافی است |
+| `n8n` برای orchestration | با QStash + منطق در Worker جایگزین شد |
+
+## ۱۰. این سند چه چیزی نیست
+
+- برنامهٔ کار نیست → `docs/PLAN.md`
+- مشخصات محصول نیست → `docs/spec/`
+- قرارداد API نیست → `docs/API_CONTRACTS.md`
+- رویهٔ عملیاتی نیست → `docs/BACKUP-AND-RECOVERY.md`، `docs/DATABASE-SETUP.md`

@@ -1,14 +1,42 @@
-# قراردادهای API — دروازه رمزنگاری‌شده
+# قراردادهای API — دروازه واحد
 
 > همه مسیرها از یک دروازه واحد عبور می‌کنند (مبهم‌سازی مسیر):
 > `POST {API_BASE}/llwa74/9xkr2mqv/v1/gate?action=<NAME>`
+
+## ⚠️ وضعیت این سند (بازبینی 2026-12-08)
+
+این سند در دوران **Telegram Mini App** نوشته شده و بخشی از آن با کد امروز
+نمی‌خواند. جدول زیر می‌گوید کدام بخش با کد **تأیید** شده و کدام **منسوخ** است.
+جایی که شک دارید، `workers/edge/src/index.ts` و schemaهای
+`packages/shared/src/schemas/` حاکم‌اند.
+
+| بخش | وضعیت |
+|---|---|
+| قواعد عمومی، کدهای خطا | ✅ اصلاح و تأیید شد |
+| فهرست اکشن‌ها (۶۷ مورد) | ✅ از `index.ts` استخراج شد |
+| §۱ احراز هویت | ✅ بازنویسی شد (گوگل، نه `initData`) |
+| §۲ خانه و دروس، §۳ تلمتری، §۴ پروفایل | ⚠️ بدنه‌ها تأیید نشده؛ schema در کد |
+| §۵ فروشگاه و پرداخت | 🪦 **منسوخ** — Stars حذف شد (`0018`)، پرداخت واقعی ندارد |
+| §۶ ادمین | ⚠️ بخشی **شکسته** — هنوز با `telegramId` کار می‌کند (پایین را ببینید) |
+| §۷ ربات‌ها | 🪦 **منسوخ** — ربات تلگرام وجود ندارد |
+| §۸ رمزنگاری payload | 🪦 غیرفعال و بی‌مصرف |
+
+### 🔴 نقص شناخته‌شده: اکشن‌های ادمین با `telegramId`
+
+مهاجرت `0018_deprecate_telegram.sql` ستون `users.telegram_id` را **حذف کرده**،
+ولی این مسیرها هنوز با آن کوئری می‌زنند و در زمان اجرا خطا می‌دهند:
+`admin-user-detail`، `admin-gift`، `admin-revoke`، `admin-message-send`،
+و بخشی از `admin-support-*`. علت: `findUserByTelegramId()` در
+`services/repository.ts` به ستونی اشاره می‌کند که وجود ندارد.
+**اصلاح پیشنهادی:** شناسایی کاربر با `userId` (UUID) — همان چیزی که JWT
+همین حالا در claim `userId` حمل می‌کند.
 
 ## قواعد عمومی
 
 | مورد | مقدار |
 |---|---|
 | احراز هویت | `Authorization: Bearer <JWT>` — به‌جز action های عمومی |
-| عمر JWT | ۱۵ دقیقه |
+| عمر JWT | **۲ ساعت** (`SECURITY.jwtTtlSeconds = 2 * 60 * 60`) |
 | پاسخ موفق | `{ "ok": true, "data": {...}, "requestId": "...", "ts": 1234567890 }` |
 | پاسخ خطا | `{ "ok": false, "error": { "code": "...", "message": "...", "userMessageKey": "..." }, "requestId": "...", "ts": ... }` |
 | محدودیت نرخ | ۶۰ درخواست در دقیقه / ۲۰۰۰ در روز برای هر کاربر |
@@ -18,53 +46,89 @@
 
 | کد | HTTP | معنا |
 |---|---|---|
-| `UNAUTHORIZED` | 401 | توکن نامعتبر یا غایب |
-| `INVALID_INIT_DATA` | 401 | امضای HMAC تلگرام معتبر نیست |
+| `UNAUTHORIZED` | 401 | توکن نامعتبر یا غایب، یا حساب بلاک شده |
+| `INVALID_GOOGLE_TOKEN` | 401 | `idToken` گوگل رد شد (امضا/audience/انقضا) |
 | `TOKEN_EXPIRED` | 401 | JWT منقضی شده |
 | `SUBSCRIPTION_REQUIRED` | 402 | تست رایگان تمام شده و اشتراکی نیست |
 | `CYCLE_NOT_READY` | 409 | چرخه فعال وجود ندارد یا در حال تولید است |
-| `LESSON_LOCKED` | 403 | درس هنوز آزاد نشده |
 | `RATE_LIMITED` | 429 | عبور از محدودیت نرخ |
 | `CONTENT_REJECTED` | 400 | ورودی توسط فیلتر محتوا رد شد |
 | `VALIDATION_ERROR` | 400 | اسکیمای ورودی معتبر نیست |
+| `NOT_FOUND` | 404 | اکشن یا منبع وجود ندارد |
 | `AI_UNAVAILABLE` | 502 | همه ارائه‌دهنده‌های هوش مصنوعی شکست خوردند |
+| `SERVER_MISCONFIGURED` | 500 | env لازم ست نشده (مثلاً `GOOGLE_CLIENT_IDS`) |
 | `INTERNAL_ERROR` | 500 | خطای غیرمنتظره |
+
+> کدهای `INVALID_INIT_DATA` و `LESSON_LOCKED` که در نسخهٔ قبلی این سند بودند
+> در کد **وجود ندارند** و حذف شدند.
+
+## فهرست اکشن‌ها (۶۷ مورد، استخراج‌شده از `workers/edge/src/index.ts`)
+
+| گروه | اکشن‌ها |
+|---|---|
+| ورود | `auth-google`، `auth-demo`، `auth-admin` |
+| درس و چرخه | `home`، `get-today-lesson`، `complete-lesson`، `due-reviews`، `review-submit`، `retry-cycle`، `gen-status`، `preview-discount` |
+| تمرین | `roleplay-start`، `roleplay-turn`، `roleplay-finish`، `evaluate-free-write`، `delayed-check`، `delayed-submit`، `calibration-test`، `calibration-submit`، `mark-part`، `debug-delta` |
+| پروفایل | `me`، `onboarding`، `update-profile`، `delete-account`، `progress`، `telemetry` |
+| فروشگاه | `plans`، `create-invoice`، `set-coin-rate` |
+| پشتیبانی | `support-create`، `support-list`، `support-thread`، `support-reply`، `support-close`، `messages-list`، `messages-read` |
+| ادمین | `admin-users`، `admin-user-detail`، `admin-gift`، `admin-revoke`، `admin-stats`، `admin-list-admins`، `admin-set-role`، `admin-map`، `admin-flags`، `admin-flag-set`، `admin-plans`، `admin-plan-create`، `admin-plan-update`، `admin-plan-delete`، `admin-prompts`، `admin-prompt-save`، `admin-prompt-activate`، `admin-support-list`، `admin-support-thread`، `admin-support-reply`، `admin-messages-list`، `admin-message-send` |
+| ادمین AI | `admin-ai-providers`، `admin-ai-provider-create`، `admin-ai-provider-update`، `admin-ai-provider-delete`، `admin-ai-provider-reorder`، `admin-ai-provider-test`، `admin-ai-provider-models` |
+| سلامت | `health` |
 
 ---
 
-## ۱. احراز هویت
+## ۱. احراز هویت ✅ (بازنویسی‌شده بر اساس کد)
 
-### `POST ?action=auth` — عمومی
-بدنه رمزگشایی‌شده:
+اکشن `auth` (ورود با `initData` تلگرام) **وجود ندارد**. سه اکشن واقعی:
+
+### `POST ?action=auth-google` — عمومی
+اپ موبایل `idToken` گوگل را می‌فرستد؛ سرور آن را با JWKS گوگل بررسی می‌کند
+(`lib/google-auth.ts`، با `GOOGLE_CLIENT_IDS`).
 
 ```json
-{ "initData": "query_id=AAH...&user=%7B%22id%22%3A123456%7D&hash=abc123..." }
+{ "idToken": "eyJhbGciOiJSUzI1NiIs..." }
 ```
 
-پاسخ `data`:
+پاسخ `data` = `{ token, user }`. توکن JWT با claimهای
+`{ googleSub, email, userId, uiLanguage, iat, exp }` امضا می‌شود — **هویت
+اصلی `userId` است**، نه ایمیل و نه تلگرام.
+
+`user` خروجی `toUserProfile()` است (`services/repository.ts`):
 
 ```json
 {
-  "token": "eyJhbGciOiJIUzI1Ni...",
-  "user": {
-    "id": "uuid",
-    "telegramId": 123456,
-    "uiLanguage": "fa",
-    "languageSource": "TELEGRAM",
-    "targetLanguage": "en",
-    "skillLevel": "ZERO",
-    "learningGoal": null,
-    "onboardingDone": false,
-    "streakCount": 0,
-    "starsBalance": 0,
-    "isAdmin": false,
-    "subscription": { "planType": "TRIAL", "daysRemaining": 6, "expiresAt": "...", "source": "TRIAL", "status": "ACTIVE", "startsAt": "..." },
-    "hasAccess": true
-  }
+  "id": "uuid",
+  "email": "a@b.com",
+  "authProvider": "GOOGLE",
+  "firstName": "…", "lastName": null, "username": null, "photoUrl": null,
+  "uiLanguage": "fa", "languageSource": "MANUAL", "targetLanguage": "en",
+  "dialect": null, "dailyMinutes": null,
+  "skillLevel": "ZERO", "learningGoal": null, "onboardingDone": false,
+  "streakCount": 0, "longestStreak": 0, "starsBalance": 0,
+  "isAdmin": false, "adminRole": null,
+  "createdAt": "…",
+  "subscription": { "planType": "TRIAL", "status": "ACTIVE", "startsAt": "…",
+                    "expiresAt": "…", "daysRemaining": 6, "source": "TRIAL" },
+  "hasAccess": true
 }
 ```
 
-**نکته امنیتی:** `ui_language` از زبان تلگرام استخراج می‌شود. تا زمانی که `language_source = 'TELEGRAM'` باشد، هر ورود مجدد آن را به‌روز می‌کند؛ به‌محض انتخاب دستی، به `MANUAL` تغییر می‌کند و دیگر بازنویسی نمی‌شود.
+نکته‌ها:
+- `uiLanguage` از locale گوگل حدس زده می‌شود (`fa-IR` → `fa`، بقیه → `en`)
+  ولی فقط تا وقتی کاربر خودش انتخاب نکرده (`languageSource`).
+- نقش ادمین از `ADMIN_EMAILS` (env) **اولویت** دارد بر نقش ذخیره‌شده در DB؛
+  ایمیلِ env ⇒ `SUPER_ADMIN`.
+- `dailyMinutes`/`dialect`/`reminderOn`/`reminderTime` از `app_settings`
+  خوانده می‌شوند، نه از جدول `users`.
+
+### `POST ?action=auth-demo` — عمومی، فقط با `DEMO_MODE=true`
+ورود آزمایشی بدون گوگل؛ هر `deviceId` یک کاربر جدا می‌گیرد و **ادمین
+نمی‌شود**. در prod خاموش.
+
+### `POST ?action=auth-admin` — ورود کنسول ادمین
+با رمز `ADMIN_PANEL_PASSWORD` و مقایسهٔ زمان‌ثابت؛ نشست `SUPER_ADMIN` صادر
+می‌شود. اگر رمز روی سرور ست نشده باشد، **fail closed**.
 
 ---
 
@@ -218,7 +282,14 @@
 
 ---
 
-## ۵. فروشگاه و پرداخت
+## ۵. فروشگاه و پرداخت 🪦 منسوخ
+
+> این بخش جریان **Telegram Stars** را توصیف می‌کند. مهاجرت `0018` جدول
+> `star_transactions` و ستون‌های `price_stars` را حذف کرد، ولی
+> `routes/store.ts` هنوز به `finalPriceStars` و `create-invoice` (لینک
+> `t.me/$…`) اشاره می‌کند. یعنی این مسیر **کار نمی‌کند و مالک محصولی ندارد**.
+> پرداخت واقعی (زرین‌پال/کافه‌بازار/مایکت) تصمیم باز ۱ در `docs/PLAN.md` §۶
+> است و در فاز ۵ ساخته می‌شود.
 
 ### `GET ?action=plans` — عمومی
 ```json
@@ -246,6 +317,11 @@
 ---
 
 ## ۶. ادمین
+
+> ⚠️ **بخشی از این بخش شکسته است.** `admin-user-detail`، `admin-gift`،
+> `admin-revoke` و `admin-message-send` هنوز کاربر را با `telegramId`
+> شناسایی می‌کنند، در حالی که ستون `users.telegram_id` حذف شده است.
+> اصلاح: پارامتر `userId` (UUID).
 
 مسیرها نیاز به `TELEGRAM_ADMIN_IDS` دارند (با کاما جدا). در غیر این صورت ۴۰۳.
 
@@ -373,7 +449,10 @@
 
 ---
 
-## ۷. وب‌هوک‌ها و مسیرهای داخلی
+## ۷. وب‌هوک‌ها و مسیرهای داخلی 🪦 منسوخ
+
+> ربات تلگرام (کاربر و ادمین) دیگر وجود ندارد. اکشن‌های `*-bot` در
+> `index.ts` ثبت نشده‌اند. `TELEGRAM_BOT_TOKEN` در env بی‌مصرف است.
 
 | مسیر | محافظت |
 |---|---|
@@ -398,7 +477,11 @@
 
 ---
 
-## ۸. لایه رمزنگاری payload (اختیاری)
+## ۸. لایه رمزنگاری payload 🪦 غیرفعال
+
+> با `ENABLE_PAYLOAD_ENCRYPTION=true` قابل فعال‌شدن است، ولی هیچ‌جا روشن
+> نیست و کلیدش باید در باندل کلاینت باشد، پس محرمانگی اضافه نمی‌کند.
+> TLS + JWT کافی است. این لایه را به‌عنوان بخشی از معماری فعلی در نظر نگیرید.
 
 وقتی `ENABLE_PAYLOAD_ENCRYPTION=true` باشد، بدنه پاسخ رمز می‌شود:
 
