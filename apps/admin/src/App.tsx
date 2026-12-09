@@ -104,11 +104,16 @@ function Login({ onDone }: { onDone: () => void }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 4) return;
+    // رمز لاتین در صفحهٔ RTL کپی می‌شود و کاراکترهای نامرئی دوجهته
+    // (RLM/LRM) و فاصلهٔ اضافی می‌گیرد؛ پیش از ارسال پاک می‌شوند.
+    const cleaned = password
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+      .trim();
+    if (cleaned.length < 4) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await adminApi.login(password);
+      const res = await adminApi.login(cleaned);
       setToken(res.token);
       onDone();
     } catch (err) {
@@ -138,6 +143,7 @@ function Login({ onDone }: { onDone: () => void }) {
           <input
             id="pw"
             type="password"
+            dir="ltr"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoFocus
@@ -148,10 +154,6 @@ function Login({ onDone }: { onDone: () => void }) {
         <button className="btn btn-primary" type="submit" disabled={busy || password.length < 4}>
           {busy ? 'در حال ورود…' : 'ورود'}
         </button>
-
-        <p className="hint" style={{ margin: 0 }}>
-          این رمز در متغیر محیطی <span className="mono">ADMIN_PANEL_PASSWORD</span> نگه‌داری می‌شود.
-        </p>
       </form>
     </div>
   );

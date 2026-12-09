@@ -8,6 +8,7 @@ import type { Env, RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { verifyGoogleIdToken, type GoogleIdentity } from '../lib/google-auth';
 import { signJwt } from '../lib/jwt';
+import { normalizeSecret } from '../lib/secrets';
 import {
   ContentRepository,
   toUserProfile,
@@ -278,7 +279,12 @@ export async function handleAuthAdmin(
     return jsonError('VALIDATION_ERROR', 'password is required', requestId, env, 400);
   }
 
-  if (!(await constantTimeEqual(parsed.data.password, expected))) {
+  // ⚠️ پاک‌سازی ورودی قبل از مقایسه.
+  // صفحهٔ ورود RTL است و کاربر رمز لاتین را از چت/ایمیل کپی می‌کند؛ در این
+  // مسیر کاراکترهای کنترلی دوجهته (RLM/LRM) و فاصلهٔ اضافی بی‌صدا وارد
+  // می‌شوند و مقایسهٔ دقیق شکست می‌خورد — درحالی‌که کاربر «همان رمز» را
+  // دیده است. جزئیات در `lib/secrets.ts`.
+  if (!(await constantTimeEqual(normalizeSecret(parsed.data.password), normalizeSecret(expected)))) {
     return jsonError(
       'UNAUTHORIZED',
       'Invalid password',
