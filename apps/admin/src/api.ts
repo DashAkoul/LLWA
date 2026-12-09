@@ -171,6 +171,27 @@ export const adminApi = {
     callApi<unknown>('admin-ai-provider-update', { method: 'POST', body, query: { id } }),
   aiProviderDelete: (id: string) => callApi<unknown>('admin-ai-provider-delete', { method: 'POST', body: { id } }),
   aiProviderTest: (id: string) => callApi<unknown>('admin-ai-provider-test', { method: 'POST', body: { id } }),
+  /**
+   * تست کلید و دریافت فهرست مدل‌ها.
+   * • `id`  → با کلید ذخیره‌شدهٔ همان provider
+   * • draft → با کلید/آدرس/پروتکلِ فرم، قبل از ذخیره
+   */
+  aiProviderModels: (input: {
+    id?: string;
+    protocol?: string;
+    vendor?: string;
+    baseUrl?: string | null;
+    apiKey?: string;
+  }) =>
+    input.id
+      ? callApi<ProviderModelsResult>('admin-ai-provider-models', {
+          method: 'POST',
+          query: { id: input.id },
+        })
+      : callApi<ProviderModelsResult>('admin-ai-provider-models', {
+          method: 'POST',
+          body: input,
+        }),
   /** ترتیب زنجیرهٔ failover — شناسه‌ها از اول تا آخر */
   aiProviderReorder: (order: string[]) =>
     callApi<unknown>('admin-ai-provider-reorder', { method: 'POST', body: { order } }),
@@ -247,6 +268,13 @@ export interface ContentVariantRow {
   fingerprint: string;
   reviewed_at: string | null;
   created_at: string;
+}
+
+/** پاسخ «تست کلید و دریافت مدل‌ها» — خطا داخل پاسخ موفق می‌آید. */
+export interface ProviderModelsResult {
+  ok: boolean;
+  models: string[];
+  error?: string;
 }
 
 export interface FlagRow {

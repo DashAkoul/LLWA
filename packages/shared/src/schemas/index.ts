@@ -720,8 +720,12 @@ export const aiProtocolSchema = z.enum(['gemini', 'openai_compatible', 'anthropi
 /**
  * دستهٔ provider (مِیگرشن ۰۰۱۱): TEXT / TTS / STT.
  * ⚠️ پیش‌فرض TEXT است تا ردیف‌های موجود بدون مهاجرت دستی کار کنند.
+ *
+ * `aiProviderKindValueSchema` نسخهٔ **بدون پیش‌فرض** است — در آپدیت جزئی
+ * استفاده می‌شود، چون آن‌جا «نبودِ فیلد» یعنی «تغییر نده»، نه «TEXT کن».
  */
-export const aiProviderKindSchema = z.enum(['TEXT', 'TTS', 'STT']).default('TEXT');
+export const aiProviderKindValueSchema = z.enum(['TEXT', 'TTS', 'STT']);
+export const aiProviderKindSchema = aiProviderKindValueSchema.default('TEXT');
 
 /**
  * Wire-compatible vendor presets the panel offers as a starting point.
@@ -774,6 +778,8 @@ export const createAiProviderSchema = z
 export const updateAiProviderSchema = z.object({
   label: z.string().min(1).max(80).optional(),
   protocol: aiProtocolSchema.optional(),
+  /** انتقال بین دسته‌ها (مثلاً وقتی مدلی اشتباه در بخش متنی ثبت شده). */
+  kind: aiProviderKindValueSchema.optional(),
   vendor: z.string().min(1).max(40).optional(),
   model: z.string().min(1).max(120).optional(),
   baseUrl: z.string().url().max(300).nullish(),

@@ -162,6 +162,7 @@ export async function handleAdminUpdateProvider(
 
   if (input.label !== undefined) patch.label = input.label;
   if (input.protocol !== undefined) patch.protocol = input.protocol;
+  if (input.kind !== undefined) patch.kind = input.kind;
   if (input.vendor !== undefined) patch.vendor = input.vendor;
   if (input.model !== undefined) patch.model = input.model;
   if (input.baseUrl !== undefined) patch.base_url = input.baseUrl ?? null;
