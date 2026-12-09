@@ -34,7 +34,22 @@ begin
 end $$;
 
 -- ── ۲. ستون هویت تلگرام ─────────────────────────────────────────────
-drop index if exists public.users_telegram_id_key;
+-- ⚠️ ایندکس یکتای `users_telegram_id_key` مالکش یک **قید** است، نه خودمان؛
+-- `drop index` مستقیم با خطای 2BP01 شکست می‌خورد («constraint ... requires it»).
+-- پس اول قید را می‌اندازیم (حلقهٔ بالا فقط contype='c' را می‌گرفت) و بعد ستون.
+do $$
+declare c record;
+begin
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.users'::regclass
+      and pg_get_constraintdef(oid) ilike '%telegram_id%'
+  loop
+    execute format('alter table public.users drop constraint %I', c.conname);
+  end loop;
+end $$;
+
 drop index if exists public.idx_users_telegram;
 alter table public.users drop column if exists telegram_id cascade;
 

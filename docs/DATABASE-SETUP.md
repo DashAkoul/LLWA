@@ -47,6 +47,17 @@ re-run is safe.
 | `0015_google_auth.sql` | Google identity, nullable telegram_id, push columns |
 | `0016_admin_console.sql` | prompts, feature flags, audit log |
 | `0017_lexicon.sql` | lexicon (words → entries → senses), lookup view, seed function |
+| `0018_deprecate_telegram.sql` | drops `telegram_id`, `star_transactions`, `price_stars`; auth default → `GOOGLE` |
+| `0019_curriculum.sql` | `roadmaps`, `plan_nodes`, `roadmap_amendments` |
+| `0020_drop_telegram_leftovers.sql` | `current_user_id()` + RLS rebuilt on UUID; drops remaining telegram columns |
+| `0021_store_purchases.sql` | `store_purchases` (idempotent Café Bazaar / Myket billing), `COINS`/`BAZAAR`/`MYKET` enum values |
+| `0022_content_library.sql` | `content_items`, `content_variants`, `content_reviews` + `import_lexicon_to_content()` |
+| `0023_plan_link.sql` | `cycles.plan_node_id` / `kind` / `skeleton` + unique index per plan node |
+
+> ⚠️ **`0018` needs the constraint dropped, not the index.** `users_telegram_id_key`
+> is owned by a unique constraint, so a bare `drop index` fails with `2BP01`.
+> The file now drops the constraint in a `do $$` block first — do not "simplify"
+> it back to a single `drop index`.
 
 ---
 
@@ -108,6 +119,21 @@ meanings, examples, and pronunciation.
 Only senses that have both a Persian translation and at least one example are
 copied; a card without an example is useless for teaching.
 
+### Content library (Phase 1)
+
+After the lexicon is in place, promote reviewed senses into the content library:
+
+```sql
+select * from public.import_lexicon_to_content(1000);
+```
+
+It publishes one `content_variants` row per sense that has **at least 5 distinct,
+non-empty examples**, so the lesson assembler never has to invent material. The
+function is idempotent and returns `(items_imported, variants_imported)`.
+
+The same call is exposed to operators as the `content-import` admin action, which
+the admin console's **Content** page uses.
+
 ---
 
 ## 5. Configure the Worker
@@ -124,6 +150,42 @@ Then verify:
 ```bash
 curl "https://api.infolange.ir/llwa74/9xkr2mqv/v1/gate?action=health"
 ```
+
+---
+
+## 6. When `*.supabase.co` is blocked (Iran networks)
+
+On some Iranian networks the database host is unreachable while the management
+API still works:
+
+| Host | Result |
+|---|---|
+| `api.supabase.com` | ✅ reachable |
+| `<ref>.supabase.co` (PostgREST) | ❌ `502` through the proxy, no DNS without it |
+| `pooler.supabase.com`, `db.<ref>.supabase.co` | ❌ unreachable |
+
+In that case `supabase db push` and `tools/import-lexicon.mjs` (REST) both fail,
+because they need the database host. Use the **Management API** instead — it
+executes SQL server-side and is reachable:
+
+```bash
+# one-off SQL
+curl -sS -X POST \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"select count(*) from public.plans"}' \
+  "https://api.supabase.com/v1/projects/$SUPABASE_REF/database/query"
+```
+
+The same endpoint accepts a whole migration file as `query`, so the chain can be
+applied in order without a Postgres connection. The lexicon parts work the same
+way (each `part-*.sql` is one request, ~10–40 s each).
+
+Create a personal access token at
+<https://supabase.com/dashboard/account/tokens>. Never commit it.
+
+> The Worker itself runs on Cloudflare's edge, not on the blocked network, so
+> once the secrets point at the new project it reaches Supabase normally.
 
 ---
 
