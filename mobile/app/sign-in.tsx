@@ -161,6 +161,13 @@ export default function SignInScreen() {
         ) : (
           methods.map((m) => {
             const isGoogle = m.key === 'google';
+            // برچسب از سرور می‌آید تا روش‌های آینده (Apple/ایمیل/موبایل) هم
+            // درست دیده شوند؛ فقط گوگل و دمو متن ترجمه‌شدهٔ خودشان را دارند.
+            const label = isGoogle
+              ? t('mobile.auth.google')
+              : m.key === 'demo'
+                ? t('mobile.auth.demo')
+                : m.label;
             return (
               <Pressable
                 key={m.key}
@@ -185,11 +192,7 @@ export default function SignInScreen() {
                   color={isGoogle ? '#4285F4' : colors.accent}
                 />
                 <AppText variant="bodyLg" weight="700" style={{ color: '#111827' }}>
-                  {loading
-                    ? t('mobile.auth.signingIn')
-                    : isGoogle
-                      ? t('mobile.auth.google')
-                      : t('mobile.auth.demo')}
+                  {loading ? t('mobile.auth.signingIn') : label}
                 </AppText>
               </Pressable>
             );
