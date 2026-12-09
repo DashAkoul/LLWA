@@ -101,7 +101,6 @@ function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reveal, setReveal] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,42 +152,19 @@ function Login({ onDone }: { onDone: () => void }) {
           <label className="label" htmlFor="pw">
             رمز پنل
           </label>
-          <div style={{ position: 'relative' }}>
-            <input
-              id="pw"
-              // autoComplete="new-password" جلوی پرکردن خودکار رمز ذخیره‌شدهٔ
-              // قبلی کروم را می‌گیرد؛ وگرنه فیلد با رمز قدیمی پر می‌شود و
-              // کاربر فکر می‌کند رمز جدید را وارد کرده است.
-              autoComplete="new-password"
-              name="llwa-admin-password"
-              type={reveal ? 'text' : 'password'}
-              dir="ltr"
-              style={{ paddingInlineEnd: 44 }}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoFocus
-            />
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setReveal((v) => !v)}
-              title={reveal ? 'پنهان کردن رمز' : 'نمایش رمز'}
-              aria-label={reveal ? 'پنهان کردن رمز' : 'نمایش رمز'}
-              style={{
-                position: 'absolute',
-                insetInlineEnd: 4,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                padding: '2px 8px',
-                minWidth: 0,
-                lineHeight: 1.2,
-                border: 'none',
-                background: 'transparent',
-              }}
-            >
-              {reveal ? '🙈' : '👁'}
-            </button>
-          </div>
+          <input
+            id="pw"
+            // autoComplete="new-password" جلوی پرکردن خودکار رمز ذخیره‌شدهٔ
+            // قبلی کروم را می‌گیرد؛ وگرنه فیلد با رمز قدیمی پر می‌شود و
+            // کاربر فکر می‌کند رمز جدید را وارد کرده است.
+            autoComplete="new-password"
+            name="llwa-admin-password"
+            type="password"
+            dir="ltr"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoFocus
+          />
         </div>
 
         <button className="btn btn-primary" type="submit" disabled={busy || password.length < 4}>
