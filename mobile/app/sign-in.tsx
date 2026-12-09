@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -6,16 +6,25 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
+import { api } from '../src/api';
 import { AppText, Button, Card } from '../src/ui';
 
 /**
  * صفحهٔ ورود.
  *
- * در نسخهٔ MVP دکمه «ورود آزمایشی» است و بدون گوگل یک کاربر تست می‌سازد
- * (`EXPO_PUBLIC_DEMO_MODE=true`). با پیکربندی Google، همین دکمه ورود واقعی
- * با حساب گوگل می‌شود.
+ * ⚠️ دکمه‌ها از پنل ادمین می‌آیند: `auth-config` فهرست روش‌های فعال را
+ * برمی‌گرداند و اپ فقط همان‌ها را می‌سازد. روشی که ادمین خاموش کند، اصلاً
+ * رندر نمی‌شود (نه اینکه غیرفعال شود).
+ *
+ * اگر فراخوانی تنظیمات شکست بخورد، به رفتار قبلی برمی‌گردیم تا کاربر پشت
+ * صفحهٔ خالی نماند.
  */
 const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
+
+interface Method {
+  key: string;
+  label: string;
+}
 
 export default function SignInScreen() {
   const { t } = useTranslation();
@@ -24,6 +33,28 @@ export default function SignInScreen() {
   const { signIn, status, error, configured } = useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [methods, setMethods] = useState<Method[] | null>(null);
+
+  // پیش‌فرضِ محلی تا وقتی پاسخ سرور برسد
+  useEffect(() => {
+    let alive = true;
+    api
+      .authConfig()
+      .then((res) => {
+        if (alive) setMethods(res.methods ?? []);
+      })
+      .catch(() => {
+        if (!alive) return;
+        // پشتیبان: همان رفتار قبلی
+        const fallback: Method[] = [];
+        if (DEMO_MODE) fallback.push({ key: 'demo', label: 'demo' });
+        if (configured) fallback.push({ key: 'google', label: 'google' });
+        setMethods(fallback);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [configured]);
 
   const loading = busy || status === 'loading';
 
@@ -95,7 +126,6 @@ export default function SignInScreen() {
         </Card>
       </View>
 
-      {/* دکمه‌ها */}
       <View style={{ gap: 12 }}>
         {errorText ? (
           <View
@@ -111,31 +141,60 @@ export default function SignInScreen() {
           </View>
         ) : null}
 
-        <Pressable
-          onPress={handleSignIn}
-          disabled={loading || !configured}
-          style={({ pressed }) => ({
-            height: 54,
-            borderRadius: 14,
-            backgroundColor: '#ffffff',
-            borderWidth: 1,
-            borderColor: colors.border,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-            opacity: loading || !configured ? 0.5 : pressed ? 0.85 : 1,
-          })}
-        >
-          <Ionicons name="logo-google" size={20} color="#4285F4" />
-          <AppText variant="bodyLg" weight="700" style={{ color: '#111827' }}>
-            {loading
-              ? t('mobile.auth.signingIn')
-              : DEMO_MODE
-                ? t('mobile.auth.demo')
-                : t('mobile.auth.google')}
+        {/* دکمه‌ها — فقط روش‌های فعال از پنل ادمین */}
+        {methods === null ? (
+          <AppText variant="caption" tone="textMuted" align="center">
+            {t('mobile.auth.signingIn')}
           </AppText>
-        </Pressable>
+        ) : methods.length === 0 ? (
+          <View
+            style={{
+              backgroundColor: colors.dangerSoft,
+              borderRadius: 12,
+              padding: 14,
+            }}
+          >
+            <AppText variant="small" style={{ color: colors.dangerText }} align="center">
+              {t('mobile.auth.noneEnabled')}
+            </AppText>
+          </View>
+        ) : (
+          methods.map((m) => {
+            const isGoogle = m.key === 'google';
+            return (
+              <Pressable
+                key={m.key}
+                onPress={handleSignIn}
+                disabled={loading || (isGoogle && !configured)}
+                style={({ pressed }) => ({
+                  height: 54,
+                  borderRadius: 14,
+                  backgroundColor: '#ffffff',
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  opacity: loading || (isGoogle && !configured) ? 0.5 : pressed ? 0.85 : 1,
+                })}
+              >
+                <Ionicons
+                  name={isGoogle ? 'logo-google' : 'flash-outline'}
+                  size={20}
+                  color={isGoogle ? '#4285F4' : colors.accent}
+                />
+                <AppText variant="bodyLg" weight="700" style={{ color: '#111827' }}>
+                  {loading
+                    ? t('mobile.auth.signingIn')
+                    : isGoogle
+                      ? t('mobile.auth.google')
+                      : t('mobile.auth.demo')}
+                </AppText>
+              </Pressable>
+            );
+          })
+        )}
 
         <AppText variant="caption" tone="textMuted" align="center">
           {t('mobile.auth.terms')}

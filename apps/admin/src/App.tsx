@@ -9,6 +9,8 @@ import Flags from './pages/Flags';
 import Support from './pages/Support';
 import Messages from './pages/Messages';
 import Content from './pages/Content';
+import AuthMethods from './pages/AuthMethods';
+import Payments from './pages/Payments';
 
 /**
  * Admin console — کنسول وب مدیریت، جدا از اپ موبایل.
@@ -26,7 +28,9 @@ type SectionKey =
   | 'flags'
   | 'support'
   | 'messages'
-  | 'content';
+  | 'content'
+  | 'auth-methods'
+  | 'payments';
 
 interface Section {
   key: SectionKey;
@@ -45,6 +49,8 @@ const SECTIONS: Section[] = [
   { key: 'support', label: 'پشتیبانی', icon: '💬', render: () => <Support /> },
   { key: 'messages', label: 'پیام همگانی', icon: '📨', render: () => <Messages /> },
   { key: 'content', label: 'کتابخانهٔ محتوا', icon: '📚', render: () => <Content /> },
+  { key: 'auth-methods', label: 'روش‌های ورود', icon: '🔐', render: () => <AuthMethods /> },
+  { key: 'payments', label: 'درگاه‌های پرداخت', icon: '🏦', render: () => <Payments /> },
 ];
 
 export default function App() {

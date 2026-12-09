@@ -661,6 +661,7 @@ export default {
         demo: "Demo sign-in (MVP) — no Google",
         signingIn: "Signing in…",
         notConfigured: "Google sign-in is not configured in this build. Please contact support.",
+        noneEnabled: "No sign-in method is available right now. Please try again later or contact support.",
         playServices: "Google Play Services is not available on this device.",
         inProgress: "A sign-in is already in progress.",
         failed: "Sign-in failed. Please try again.",

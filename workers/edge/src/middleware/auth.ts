@@ -38,6 +38,7 @@ function routeClassForAction(action: string): RouteClass {
     case 'auth-google':
     case 'auth-demo':
     case 'auth-admin':
+    case 'auth-config':
     case 'health':
     case 'plans':
       return 'PUBLIC';
@@ -73,6 +74,10 @@ function routeClassForAction(action: string): RouteClass {
     case 'content-items':
     case 'content-variants':
     case 'content-review':
+    case 'admin-auth-methods':
+    case 'admin-auth-method-set':
+    case 'admin-store-settings':
+    case 'admin-store-setting-set':
       return 'ADMIN';
     default:
       return 'AUTHENTICATED';
@@ -115,6 +120,11 @@ const ADMIN_ACTION_ROLES: Record<string, AdminRole[]> = {
   'admin-ai-provider-reorder': ['SUPER_ADMIN'],
   'admin-ai-provider-test': ['SUPER_ADMIN'],
   'admin-ai-provider-models': ['SUPER_ADMIN'],
+  // تنظیمات پلتفرم: روش‌های ورود و درگاه‌ها فقط برای مدیر اصلی
+  'admin-auth-methods': ['SUPER_ADMIN'],
+  'admin-auth-method-set': ['SUPER_ADMIN'],
+  'admin-store-settings': ['SUPER_ADMIN', 'FINANCE'],
+  'admin-store-setting-set': ['SUPER_ADMIN', 'FINANCE'],
 };
 
 /** آیا این نقش اجازهٔ این اکشن را دارد؟ */

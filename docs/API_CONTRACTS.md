@@ -488,6 +488,40 @@ published`). نسخهٔ `published` تغییرناپذیر است.
 
 ---
 
+### ۶.۲ روش‌های ورود و درگاه‌های پرداخت
+
+تنظیمات در `app_settings` نگه‌داری می‌شوند (`auth_methods` و
+`store_providers`) تا تغییرشان **بدون دیپلوی** ممکن باشد. دو قاعدهٔ سخت:
+
+1. **هیچ رازی برنمی‌گردد.** توکن فروشگاه با `PROVIDER_ENCRYPTION_KEY` رمز
+   می‌شود و پاسخ‌ها فقط `hasToken` و یک ماسک (`••••••••`) می‌دهند.
+2. **env پشتیبان است، نه منبع اصلی.** اگر ردیفی در DB نباشد، مقدار env
+   استفاده می‌شود (نصب‌های فعلی نمی‌شکنند).
+
+| اکشن | کلاس | ورودی | پاسخ `data` |
+|---|---|---|---|
+| `auth-config` | PUBLIC | — | `{ methods: [{ key, label }], demoMode }` |
+| `admin-auth-methods` | ADMIN (SUPER_ADMIN) | — | `{ methods: [{ key, label, description, implemented, available, enabled, settings, fields, activeInApp }] }` |
+| `admin-auth-method-set` | ADMIN (SUPER_ADMIN) | `{ method, enabled, settings? }` | `{ ok, method, enabled, updatedBy }` |
+| `admin-store-settings` | ADMIN (SUPER_ADMIN, FINANCE) | — | `{ providers: [{ key, label, enabled, ready, hasToken, tokenHint, packageName, verifyUrl, merchantId, note, fields }] }` |
+| `admin-store-setting-set` | ADMIN (SUPER_ADMIN, FINANCE) | `{ provider, enabled?, packageName?, verifyUrl?, merchantId?, note?, apiToken?, clearToken? }` | `{ ok, provider }` |
+
+**تفکیک «روشن» از «در اپ دیده می‌شود»:** `enabled` تصمیم ادمین است و
+`available` وضعیت زیرساخت (کلید گوگل، سرویس پیامک، …). اپ فقط روش‌هایی را
+می‌گیرد که `enabled && available` باشند؛ `activeInApp` همین ترکیب را برای
+پنل گزارش می‌کند تا ادمین بداند چرا دکمه‌اش در اپ نیست.
+
+`method` ∈ `google | apple | email | phone | demo`؛ `provider` ∈
+`bazaar | myket | zarinpal | manualReceipt`. `verifyUrl` باید `https://`
+باشد (وگرنه ۴۲۲). `apiToken` فقط-نوشتنی است؛ برای حذف `clearToken: true`.
+فیلد `apiToken` در `fields` برنمی‌گردد — پنل یک ورودی `type="password"`
+اختصاصی رندر می‌کند.
+
+`plans.paymentMethods` از همین تنظیمات ساخته می‌شود: درگاهی که خاموش یا ناقص
+باشد `false` برمی‌گردد و در اپ نمایش داده نمی‌شود.
+
+---
+
 ## ۷. وب‌هوک‌ها و مسیرهای داخلی 🪦 منسوخ
 
 > ربات تلگرام (کاربر و ادمین) دیگر وجود ندارد. اکشن‌های `*-bot` در

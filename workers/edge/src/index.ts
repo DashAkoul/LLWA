@@ -58,6 +58,13 @@ import {
   handleConfirmStorePurchase,
 } from './routes/store';
 import {
+  handleAuthConfig,
+  handleAdminAuthMethods,
+  handleAdminAuthMethodSet,
+  handleAdminStoreSettings,
+  handleAdminStoreSettingSet,
+} from './routes/platform';
+import {
   handleSupportCreate,
   handleSupportList,
   handleSupportThread,
@@ -471,6 +478,18 @@ async function dispatch(
       return handleCreateInvoice(request, context);
     case 'confirm-store-purchase':
       return handleConfirmStorePurchase(request, context);
+
+    // تنظیمات پلتفرم (روش‌های ورود / درگاه‌ها)
+    case 'auth-config':
+      return handleAuthConfig(request, context);
+    case 'admin-auth-methods':
+      return handleAdminAuthMethods(request, context);
+    case 'admin-auth-method-set':
+      return handleAdminAuthMethodSet(request, context);
+    case 'admin-store-settings':
+      return handleAdminStoreSettings(request, context);
+    case 'admin-store-setting-set':
+      return handleAdminStoreSettingSet(request, context);
 
     // پشتیبانی (تیکت)
     case 'support-create':

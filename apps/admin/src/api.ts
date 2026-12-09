@@ -229,6 +229,28 @@ export const adminApi = {
   flagSet: (body: { key: string; enabled: boolean; description?: string }) =>
     callApi<{ flag: FlagRow }>('admin-flag-set', { method: 'POST', body }),
 
+  // ── تنظیمات پلتفرم: روش‌های ورود ─────────────────────────────────
+  authMethods: () => callApi<{ methods: AuthMethodRow[] }>('admin-auth-methods'),
+  authMethodSet: (body: {
+    method: string;
+    enabled: boolean;
+    settings?: Record<string, string>;
+  }) => callApi<{ ok: boolean }>('admin-auth-method-set', { method: 'POST', body }),
+
+  // ── تنظیمات پلتفرم: درگاه‌های پرداخت ─────────────────────────────
+  storeSettings: () => callApi<{ providers: StoreProviderRow[] }>('admin-store-settings'),
+  storeSettingSet: (body: {
+    provider: string;
+    enabled?: boolean;
+    packageName?: string;
+    verifyUrl?: string;
+    merchantId?: string;
+    note?: string;
+    /** فقط نوشته می‌شود؛ در پاسخ‌ها برنمی‌گردد */
+    apiToken?: string;
+    clearToken?: boolean;
+  }) => callApi<{ ok: boolean }>('admin-store-setting-set', { method: 'POST', body }),
+
   // ── پشتیبانی ─────────────────────────────────────────────────────
   supportList: () => callApi<{ tickets: Record<string, unknown>[] }>('admin-support-list'),
   supportThread: (ticketId: string) =>
@@ -279,6 +301,46 @@ export interface ProviderModelsResult {
   ok: boolean;
   models: string[];
   error?: string;
+}
+
+// ── تنظیمات پلتفرم: روش‌های ورود ────────────────────────────────────
+export interface AuthMethodField {
+  key: string;
+  label: string;
+  placeholder?: string;
+  hint?: string;
+}
+
+export interface AuthMethodRow {
+  key: string;
+  label: string;
+  description: string;
+  /** بک‌اند پیاده شده؟ */
+  implemented: boolean;
+  /** زیرساخت آماده است؟ (کلید/سرویس) */
+  available: boolean;
+  enabled: boolean;
+  settings: Record<string, string>;
+  fields: AuthMethodField[];
+  /** روشن است و در اپ هم دیده می‌شود */
+  activeInApp: boolean;
+}
+
+// ── تنظیمات پلتفرم: درگاه‌های پرداخت ────────────────────────────────
+export interface StoreProviderRow {
+  key: string;
+  label: string;
+  description: string;
+  implemented: boolean;
+  enabled: boolean;
+  ready: boolean;
+  packageName: string;
+  verifyUrl: string;
+  merchantId: string;
+  note: string;
+  /** توکن ذخیره شده — خود توکن هرگز نمی‌آید */
+  hasToken: boolean;
+  fields: AuthMethodField[];
 }
 
 export interface FlagRow {

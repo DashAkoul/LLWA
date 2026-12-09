@@ -174,6 +174,17 @@ export const api = {
 
   health: () => callApi<Record<string, unknown>>('health', { anonymous: true }),
 
+  /**
+   * روش‌های ورودِ فعال — از پنل ادمین.
+   *
+   * اپ فقط دکمه‌های همین فهرست را می‌سازد. روش خاموش‌شده اصلاً نمی‌آید، پس
+   * نیازی به فیلتر سمت کلاینت نیست.
+   */
+  authConfig: () =>
+    callApi<{ methods: { key: string; label: string }[]; demoMode: boolean }>('auth-config', {
+      anonymous: true,
+    }),
+
   plans: () =>
     callApi<{
       plans: PlanDto[];

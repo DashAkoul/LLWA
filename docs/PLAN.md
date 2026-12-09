@@ -191,6 +191,7 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
 | 2026-12-09 | فاز ۳ | (این کامیت) | اتصال موتور برنامه: مهاجرت `0023_plan_link.sql`؛ سرویس `plan-graph.ts` (S0/S1/S2/S3/S5) + `lesson-assembly.ts` (S4)؛ فلگ `curriculum_plan_nodes` (پیشفرض خاموش، dual-read در یک نقطه)؛ ۱۳ تست جدید (اسکلت قطعی، بستن چرخه، amendment، مونتاژ بدون AI)؛ `npm run typecheck` و `npm test` سبز (۹۶ edge + ۱۹۲ shared) |
 | 2026-12-09 | زیرساخت | `ce1e4e4` | پروژهٔ تازهٔ Supabase (`vzavxprltxyiaczucryu`) با ۲۴ مهاجرت روی DB خالی؛ رفع باگ `2BP01` در `0018`؛ واردکردن lexicon (۳۱۵۹ واژه / ۲۵۱۱۰ معنی) و ۱۰۰۰ نسخهٔ محتوای `published`؛ مستندسازی روش Management API در `docs/DATABASE-SETUP.md` |
 | 2026-12-09 | فاز ۰ | (این کامیت) | رفع باگ ورود ادمین: نویز نامرئی دوجهته (RLM/LRM) و فاصلهٔ کپی‌شده رمز را می‌شکست؛ `lib/secrets.ts` + ۸ تست؛ حذف راهنمای `ADMIN_PANEL_PASSWORD` از صفحهٔ ورود؛ `dir="ltr"` روی فیلد رمز؛ ۱۰۴ edge + ۱۹۲ shared سبز |
+| 2026-12-09 | فاز ۰ | (این کامیت) | کنترل روش‌های ورود و درگاه‌های پرداخت از پنل: سرویس `platform-settings.ts` + پنج اکشن (`auth-config` عمومی، `admin-auth-methods`/`-set`، `admin-store-settings`/`-set`)؛ دو صفحهٔ تازه در کنسول (روش‌های ورود، درگاه‌های پرداخت)؛ توکن فروشگاه با `PROVIDER_ENCRYPTION_KEY` رمز و فقط-نوشتنی؛ `plans.paymentMethods` و `sign-in` موبایل از DB تغذیه می‌شوند؛ رفع باگ «نصب تازه = صفر دکمهٔ ورود» (پیش‌فرض از env)؛ ۱۶ تست جدید (۱۲۰ edge + ۱۹۲ shared سبز) |
 
 **وضعیت فاز ۰:** مستندات ✅ انجام شد — هیچ سندی دیگر Telegram را به‌عنوان
 معماری فعلی توصیف نمی‌کند؛ تصمیم‌های منسوخ در `ARCHITECTURE.md` §۹ آرشیو شده‌اند

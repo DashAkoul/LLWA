@@ -47,6 +47,21 @@ export async function verifyStorePurchase(
       ? { url: env.BAZAAR_VERIFY_URL, token: env.BAZAAR_API_TOKEN }
       : { url: env.MYKET_VERIFY_URL, token: env.MYKET_API_TOKEN };
 
+  return verifyStorePurchaseWithConfig(config, input, fetchImpl);
+}
+
+/**
+ * همان تأیید، ولی با اعتبارنامهٔ صریح.
+ *
+ * روت `confirm-store-purchase` این را صدا می‌زند چون اعتبارنامه ممکن است از
+ * تنظیمات پنل ادمین (DB) بیاید، نه env. اگر `config` ناقص باشد `null`
+ * برمی‌گردد و هیچ خریدی تأیید نمی‌شود.
+ */
+export async function verifyStorePurchaseWithConfig(
+  config: { url?: string | null; token?: string | null },
+  input: StorePurchaseInput,
+  fetchImpl: FetchLike = fetch
+): Promise<VerifiedStorePurchase | null> {
   if (!config.url || !config.token) return null;
 
   let endpoint: URL;

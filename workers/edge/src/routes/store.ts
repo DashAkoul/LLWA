@@ -6,7 +6,9 @@ import { SupabaseClient } from '../services/supabase';
 import {
   isStoreBillingConfigured,
   verifyStorePurchase,
+  verifyStorePurchaseWithConfig,
 } from '../services/store-billing';
+import { publicPaymentMethods, resolveStoreCredentials } from '../services/platform-settings';
 
 /**
  * Store & payments.
@@ -35,19 +37,13 @@ export async function handlePlans(
   const r = repo(env);
 
   const plans = await r.getPlans();
-  const features = await r.getSetting<Record<string, boolean>>('features');
-  const billing = isStoreBillingConfigured(env);
+  // درگاه‌های فعال از پنل ادمین می‌آیند (DB)، با پشتیبان env.
+  const paymentMethods = await publicPaymentMethods(env, r);
 
   return jsonSuccess(
     {
       plans,
-      paymentMethods: {
-        bazaar: billing.bazaar,
-        myket: billing.myket,
-        zarinpal: features?.zarinpal === true,
-        adminReceipt: features?.adminBotReceipt === true,
-        telegramStars: false,
-      },
+      paymentMethods,
       starsOnly: false,
     },
     requestId,
@@ -106,8 +102,11 @@ export async function handleConfirmStorePurchase(
     );
   }
   const input = parsed.data;
+  const r = repo(env);
 
-  if (!isStoreBillingConfigured(env)[input.provider]) {
+  // اعتبارنامهٔ فروشگاه: اول تنظیمات پنل ادمین، بعد متغیر محیطی.
+  const creds = await resolveStoreCredentials(env, r, input.provider);
+  if (!creds) {
     return jsonError(
       'PAYMENT_UNAVAILABLE',
       `${input.provider} billing is not configured`,
@@ -118,7 +117,7 @@ export async function handleConfirmStorePurchase(
     );
   }
 
-  const verified = await verifyStorePurchase(env, input);
+  const verified = await verifyStorePurchaseWithConfig(creds, input);
   if (!verified) {
     return jsonError(
       'PAYMENT_VERIFICATION_FAILED',
@@ -129,7 +128,6 @@ export async function handleConfirmStorePurchase(
     );
   }
 
-  const r = repo(env);
   const existing = await r.findStorePurchase(input.provider, input.purchaseToken);
   if (existing) {
     return jsonSuccess(

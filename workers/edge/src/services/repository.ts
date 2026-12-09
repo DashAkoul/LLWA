@@ -1644,6 +1644,20 @@ export class ContentRepository {
     }
   }
 
+  /**
+   * نوشتن یک تنظیم سراسری (upsert روی کلید).
+   *
+   * فقط برای تنظیمات پلتفرم استفاده می‌شود (روش‌های ورود، درگاه‌ها) — نه
+   * ترجیحات کاربر که کلیدشان `user:<id>:…` است.
+   */
+  async saveSetting(key: string, value: unknown, description?: string): Promise<void> {
+    await this.db.insert(
+      'app_settings',
+      { key, value, ...(description ? { description } : {}) },
+      { upsertOn: 'key' }
+    );
+  }
+
   // ── AI PROVIDERS ─────────────────────────────────────────────────
   //
   // The admin panel owns this table. Ordering is applied in the engine
