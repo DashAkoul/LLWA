@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from '../api';
 import { PageHead, useAsync } from '../App';
 
@@ -10,14 +10,14 @@ import { PageHead, useAsync } from '../App';
  * زنجیرهٔ failover در موتور با `(kind, priority)` خوانده می‌شود
  * (مهاجرت `0011`). اگر مدل‌های متنی و صوتی در یک لیست قاطی شوند، موتور
  * ممکن است برای تولید درس یک مدل TTS را امتحان کند و شکست بخورد. پس پنل هم
- * دقیقاً سه بخش مستقل نشان می‌دهد و جابه‌جایی (↑↓) فقط **داخل همان دسته**
- * اثر دارد.
+ * سه **تب** مستقل دارد و جابه‌جایی (↑↓) فقط داخل همان دسته اثر می‌کند.
  *
  * ⚠️ کلید API هرگز به کلاینت برنمی‌گردد (رمزنگاری‌شده در دیتابیس)؛
  * فیلد کلید در ویرایش خالی است و فقط اگر پر شود جایگزین می‌شود.
  */
 
 type Kind = 'TEXT' | 'TTS' | 'STT';
+type Protocol = 'gemini' | 'openai_compatible' | 'anthropic';
 
 interface Provider {
   id: string;
@@ -38,8 +38,7 @@ interface Provider {
   lastOkAt?: string | null;
 }
 
-/** سه بخش پنل — عنوان و توضیح کوتاه هر دسته */
-const KIND_GROUPS: { key: Kind; title: string; hint: string; empty: string }[] = [
+const KIND_TABS: { key: Kind; title: string; hint: string; empty: string }[] = [
   {
     key: 'TEXT',
     title: 'مدل‌های متنی',
@@ -60,12 +59,31 @@ const KIND_GROUPS: { key: Kind; title: string; hint: string; empty: string }[] =
   },
 ];
 
+/**
+ * سرویس‌های آماده.
+ *
+ * `vendor` فقط یک برچسب نیست: پیش‌فرض `protocol` و `Base URL` را تعیین می‌کند،
+ * و برای `openai_compatible` بدون `Base URL`، اسکیمای سرور تنها `deepseek` را
+ * می‌پذیرد. به‌جای تایپ دستی نام سرویس، از همین فهرست انتخاب می‌شود.
+ */
+const VENDOR_PRESETS: { key: string; label: string; protocol: Protocol; baseUrl: string }[] = [
+  { key: 'gemini', label: 'Google Gemini', protocol: 'gemini', baseUrl: '' },
+  { key: 'openai', label: 'OpenAI', protocol: 'openai_compatible', baseUrl: 'https://api.openai.com/v1' },
+  { key: 'anthropic', label: 'Anthropic (Claude)', protocol: 'anthropic', baseUrl: '' },
+  { key: 'deepseek', label: 'DeepSeek', protocol: 'openai_compatible', baseUrl: 'https://api.deepseek.com' },
+  { key: 'groq', label: 'Groq', protocol: 'openai_compatible', baseUrl: 'https://api.groq.com/openai/v1' },
+  { key: 'openrouter', label: 'OpenRouter', protocol: 'openai_compatible', baseUrl: 'https://openrouter.ai/api/v1' },
+  { key: 'together', label: 'Together AI', protocol: 'openai_compatible', baseUrl: 'https://api.together.xyz/v1' },
+  { key: 'custom', label: 'سرویس دیگر (آدرس دستی)', protocol: 'openai_compatible', baseUrl: '' },
+];
+
 const kindOf = (p: Provider): Kind => p.kind ?? 'TEXT';
 
 export default function Providers() {
   const { data, loading, error, reload } = useAsync(() => adminApi.aiProviders());
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [tab, setTab] = useState<Kind>('TEXT');
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ label: string; model: string; apiKey: string; kind: Kind }>({
     label: '',
@@ -77,10 +95,8 @@ export default function Providers() {
   // ── فرم افزودن ────────────────────────────────────────────────────
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<Kind>('TEXT');
-  const [protocol, setProtocol] = useState<'gemini' | 'openai_compatible' | 'anthropic'>(
-    'openai_compatible'
-  );
-  const [vendor, setVendor] = useState('');
+  const [vendor, setVendor] = useState('gemini');
+  const [protocol, setProtocol] = useState<Protocol>('gemini');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -90,6 +106,14 @@ export default function Providers() {
   const [modelsBusy, setModelsBusy] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [modelsLoaded, setModelsLoaded] = useState(false);
+
+  // ── بازخورد داخل فرم (پیام بالای صفحه دیده نمی‌شد) ────────────────
+  const [formMsg, setFormMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const formMsgRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (formMsg) formMsgRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [formMsg]);
 
   const raw = data as { providers?: Provider[] } | null;
   const providers = useMemo(
@@ -141,12 +165,25 @@ export default function Providers() {
     void run('reorder', () => adminApi.aiProviderReorder(globalOrder), 'ترتیب ذخیره شد.');
   };
 
+  const applyVendor = (key: string) => {
+    setVendor(key);
+    const preset = VENDOR_PRESETS.find((v) => v.key === key);
+    if (!preset) return;
+    setProtocol(preset.protocol);
+    setBaseUrl(preset.baseUrl);
+    // با تغییر سرویس، فهرست مدل‌های قبلی بی‌اعتبار است
+    setModels([]);
+    setModelsError(null);
+    setModelsLoaded(false);
+  };
+
   /** تست کلید و گرفتن فهرست مدل‌ها — با مقادیر فعلی فرم */
   const fetchModels = async () => {
     setModelsBusy(true);
     setModelsError(null);
     setModels([]);
     setModelsLoaded(false);
+    setFormMsg(null);
     try {
       const res = await adminApi.aiProviderModels({
         protocol,
@@ -159,8 +196,8 @@ export default function Providers() {
         setModelsLoaded(true);
         return;
       }
-      // مرتب‌سازی بر اساس تناسب با دستهٔ انتخاب‌شده: مدل مرتبط اول می‌آید ولی
-      // هیچ مدلی حذف نمی‌شود (ممکن است نام غیرمنتظره باشد).
+      // مرتب‌سازی بر اساس تناسب با دسته: مدل مرتبط اول می‌آید ولی هیچ مدلی
+      // حذف نمی‌شود (ممکن است نام غیرمنتظره باشد).
       const rank = (name: string): number => {
         const tts = /tts|speech|audio/i.test(name);
         const stt = /whisper|transcri|stt|speech-to-text/i.test(name);
@@ -183,10 +220,8 @@ export default function Providers() {
 
   const resetForm = () => {
     setLabel('');
-    setVendor('');
     setModel('');
     setApiKey('');
-    setBaseUrl('');
     setModels([]);
     setModelsError(null);
     setModelsLoaded(false);
@@ -196,6 +231,7 @@ export default function Providers() {
     e.preventDefault();
     setBusy('create');
     setNotice(null);
+    setFormMsg(null);
     try {
       await adminApi.aiProviderCreate({
         label,
@@ -206,11 +242,16 @@ export default function Providers() {
         apiKey,
         baseUrl: baseUrl || undefined,
       });
+      const where = KIND_TABS.find((t) => t.key === kind)?.title ?? kind;
+      setFormMsg({
+        type: 'ok',
+        text: `«${label}» اضافه شد و در انتهای زنجیرهٔ «${where}» قرار گرفت.`,
+      });
       resetForm();
-      setNotice('ارائه‌دهنده اضافه شد و در انتهای زنجیرهٔ همین دسته قرار گرفت.');
+      setTab(kind);
       reload();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'خطا');
+      setFormMsg({ type: 'err', text: err instanceof Error ? err.message : 'ذخیره نشد.' });
     } finally {
       setBusy(null);
     }
@@ -229,6 +270,10 @@ export default function Providers() {
     await run(id, () => adminApi.aiProviderUpdate(id, patch), 'ذخیره شد.');
     setEditing(null);
   };
+
+  const activeTab = KIND_TABS.find((t) => t.key === tab) ?? KIND_TABS[0]!;
+  const rows = grouped[tab];
+  const requiresBaseUrl = protocol === 'openai_compatible' && vendor === 'custom';
 
   const renderRow = (p: Provider, index: number, group: Provider[]) => (
     <tr key={p.id}>
@@ -301,7 +346,7 @@ export default function Providers() {
           <div>
             <div style={{ fontWeight: 600 }}>{p.label}</div>
             <div className="hint mono">
-              {p.protocol} · {p.model}
+              {p.vendor} · {p.model}
             </div>
           </div>
         )}
@@ -376,64 +421,73 @@ export default function Providers() {
       {error ? <div className="alert alert-error">{error}</div> : null}
       {notice ? <div className="alert alert-info">{notice}</div> : null}
 
-      <div className="alert alert-info">
-        هر دسته زنجیرهٔ تلاش جداگانه دارد: اگر اولین مدلِ همان دسته خطا بدهد، مدل بعدی
-        امتحان می‌شود. جابه‌جایی ↑↓ فقط داخل همان دسته اثر دارد.
+      {/* ── تب‌ها ─────────────────────────────────────────────────── */}
+      <div role="tablist" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {KIND_TABS.map((t) => {
+          const active = t.key === tab;
+          return (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={active}
+              className={active ? 'btn btn-primary' : 'btn btn-ghost'}
+              onClick={() => setTab(t.key)}
+            >
+              {t.title}
+              <span className="badge" style={{ marginInlineStart: 8 }}>
+                {grouped[t.key].length}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {loading ? (
-        <div className="card">
-          <div className="empty">در حال بارگذاری…</div>
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            gap: 10,
+            flexWrap: 'wrap',
+            padding: '12px 16px',
+            borderBottom: '1px solid var(--border)',
+          }}
+        >
+          <strong>{activeTab.title}</strong>
+          <span className="hint" style={{ margin: 0 }}>
+            {activeTab.hint}
+          </span>
         </div>
-      ) : (
-        KIND_GROUPS.map((g) => {
-          const rows = grouped[g.key];
-          return (
-            <div key={g.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  gap: 10,
-                  flexWrap: 'wrap',
-                  padding: '12px 16px',
-                  borderBottom: '1px solid var(--border)',
-                }}
-              >
-                <strong>{g.title}</strong>
-                <span className="hint" style={{ margin: 0 }}>
-                  {g.hint}
-                </span>
-                <span className="badge" style={{ marginInlineStart: 'auto' }}>
-                  {rows.length}
-                </span>
-              </div>
 
-              {rows.length === 0 ? (
-                <div className="empty">{g.empty}</div>
-              ) : (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>برچسب</th>
-                      <th>وضعیت</th>
-                      <th>عملیات</th>
-                    </tr>
-                  </thead>
-                  <tbody>{rows.map((p, i) => renderRow(p, i, rows))}</tbody>
-                </table>
-              )}
-            </div>
-          );
-        })
-      )}
+        {loading ? (
+          <div className="empty">در حال بارگذاری…</div>
+        ) : rows.length === 0 ? (
+          <div className="empty">{activeTab.empty}</div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>برچسب</th>
+                <th>وضعیت</th>
+                <th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody>{rows.map((p, i) => renderRow(p, i, rows))}</tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="alert alert-info">
+        ترتیب ردیف‌ها = ترتیب تلاش در همین دسته. اگر اولین مدل خطا بدهد، مدل بعدی امتحان
+        می‌شود.
+      </div>
 
       <form className="card" onSubmit={create}>
         <strong>افزودن کلید / ارائه‌دهنده</strong>
         <p className="hint" style={{ marginTop: 4 }}>
-          اول دسته را انتخاب کنید. کلید را بزنید تا فهرست مدل‌های همان کلید بیاید، بعد مدل را
-          از لیست انتخاب کنید — نیازی به تایپ نام مدل نیست.
+          سرویس را انتخاب کنید تا پروتکل و آدرس خودکار پر شوند؛ بعد کلید را بزنید تا فهرست
+          مدل‌های همان کلید بیاید.
         </p>
 
         <div className="grid grid-2" style={{ marginTop: 12 }}>
@@ -447,33 +501,49 @@ export default function Providers() {
           </div>
           <div className="field">
             <label className="label">برچسب</label>
-            <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} required />
-          </div>
-          <div className="field">
-            <label className="label">پروتکل</label>
-            <select value={protocol} onChange={(e) => setProtocol(e.target.value as never)}>
-              <option value="openai_compatible">openai_compatible</option>
-              <option value="gemini">gemini</option>
-              <option value="anthropic">anthropic</option>
-            </select>
-          </div>
-          <div className="field">
-            <label className="label">vendor</label>
             <input
               type="text"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-              placeholder="gemini / deepseek / openrouter"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Gemini Flash"
               required
             />
           </div>
           <div className="field">
-            <label className="label">Base URL (اختیاری)</label>
+            <label className="label">سرویس (vendor)</label>
+            <select value={vendor} onChange={(e) => applyVendor(e.target.value)}>
+              {VENDOR_PRESETS.map((v) => (
+                <option key={v.key} value={v.key}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+            <span className="hint">
+              فقط پیش‌فرض پروتکل و آدرس را تعیین می‌کند؛ در زنجیرهٔ تلاش نقشی ندارد.
+            </span>
+          </div>
+          <div className="field">
+            <label className="label">پروتکل</label>
+            <select value={protocol} onChange={(e) => setProtocol(e.target.value as Protocol)}>
+              <option value="gemini">gemini</option>
+              <option value="openai_compatible">openai_compatible</option>
+              <option value="anthropic">anthropic</option>
+            </select>
+            <span className="hint">از سرویس انتخاب‌شده خودکار پر می‌شود.</span>
+          </div>
+          <div className="field">
+            <label className="label">
+              Base URL {requiresBaseUrl ? '(الزامی)' : '(اختیاری)'}
+            </label>
             <input
               type="text"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="برای openai_compatible لازم است (جز deepseek)"
+              placeholder={
+                requiresBaseUrl ? 'https://your-gateway/v1' : 'خالی = آدرس پیش‌فرض سرویس'
+              }
+              required={requiresBaseUrl}
+              dir="ltr"
             />
           </div>
           <div className="field">
@@ -484,6 +554,7 @@ export default function Providers() {
               onChange={(e) => setApiKey(e.target.value)}
               required
               autoComplete="off"
+              dir="ltr"
             />
           </div>
         </div>
@@ -528,7 +599,10 @@ export default function Providers() {
                 type="button"
                 className="btn btn-sm btn-ghost"
                 style={{ marginTop: 6, alignSelf: 'flex-start' }}
-                onClick={() => setModels([])}
+                onClick={() => {
+                  setModels([]);
+                  setModelsError(null);
+                }}
               >
                 ورود دستی نام مدل
               </button>
@@ -541,12 +615,25 @@ export default function Providers() {
                 onChange={(e) => setModel(e.target.value)}
                 placeholder="gemini-2.5-flash"
                 required
+                dir="ltr"
               />
-              {modelsLoaded && models.length === 0 && !modelsError ? (
-                <span className="hint">مدلی برنگشت؛ می‌توانید نام مدل را دستی وارد کنید.</span>
-              ) : null}
+              <span className="hint">
+                می‌توانید نام مدل را دستی بنویسید یا با دکمهٔ بالا فهرست را بگیرید.
+              </span>
             </>
           )}
+        </div>
+
+        {/* ── بازخورد ذخیره — کنار خود دکمه، نه بالای صفحه ────────── */}
+        <div ref={formMsgRef}>
+          {formMsg ? (
+            <div
+              className={formMsg.type === 'ok' ? 'alert alert-info' : 'alert alert-error'}
+              style={{ marginTop: 12 }}
+            >
+              {formMsg.text}
+            </div>
+          ) : null}
         </div>
 
         <button

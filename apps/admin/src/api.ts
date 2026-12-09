@@ -169,8 +169,12 @@ export const adminApi = {
   aiProviderUpdate: (id: string, body: unknown) =>
     // ⚠️ `id` باید query param باشد — سرور آن را از url.searchParams می‌خواند
     callApi<unknown>('admin-ai-provider-update', { method: 'POST', body, query: { id } }),
-  aiProviderDelete: (id: string) => callApi<unknown>('admin-ai-provider-delete', { method: 'POST', body: { id } }),
-  aiProviderTest: (id: string) => callApi<unknown>('admin-ai-provider-test', { method: 'POST', body: { id } }),
+  // ⚠️ هر سه اکشن `id` را از **query** می‌خوانند (`url.searchParams`)، نه بدنه.
+  // فرستادنش در body خطای «id is required» می‌داد و دکمه‌های تست/حذف کار نمی‌کردند.
+  aiProviderDelete: (id: string) =>
+    callApi<unknown>('admin-ai-provider-delete', { method: 'POST', query: { id } }),
+  aiProviderTest: (id: string) =>
+    callApi<unknown>('admin-ai-provider-test', { method: 'POST', query: { id } }),
   /**
    * تست کلید و دریافت فهرست مدل‌ها.
    * • `id`  → با کلید ذخیره‌شدهٔ همان provider
