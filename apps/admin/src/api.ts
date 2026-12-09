@@ -5,9 +5,38 @@
  * ⚠️ قرارداد پاسخ: `{ ok, data }` برای موفق و `{ ok:false, error }` برای خطا.
  */
 
-const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'https://api.infolange.ir';
-const GATE_PATH =
-  (import.meta.env.VITE_GATE_PATH as string | undefined) ?? '/llwa74/9xkr2mqv/v1/gate';
+const DEFAULT_API_BASE = 'https://api.infolange.ir';
+const DEFAULT_GATE_PATH = '/llwa74/9xkr2mqv/v1/gate';
+
+/**
+ * ⚠️ نگهبان مسیر دروازه.
+ *
+ * در Git Bash (MSYS) اگر `VITE_GATE_PATH=/llwa74/...` را inline به بیلد بدهید،
+ * پوسته مقدار را به مسیر ویندوزی بازنویسی می‌کند:
+ *   `/llwa74/...` → `C:/Program Files/.../PortableGit/llwa74/...`
+ * نتیجه: باندل به `https://api.infolange.ir/Program%20Files/.../gate` می‌زند و
+ * **هر** درخواست پنل شکست می‌خورد — با پیام مبهم «Failed to fetch».
+ *
+ * به‌جای اعتماد به محیط، مقدار فقط اگر شکل یک مسیر URL ساده را داشت پذیرفته
+ * می‌شود؛ وگرنه پیش‌فرض درست برمی‌گردد. (فاصله، `:`، `\` و `..` رد می‌شوند.)
+ */
+function safeGatePath(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_GATE_PATH;
+  const value = raw.trim();
+  if (!value.startsWith('/')) return DEFAULT_GATE_PATH;
+  if (!/^\/[A-Za-z0-9._~\-/]*$/.test(value)) return DEFAULT_GATE_PATH;
+  if (value.includes('..')) return DEFAULT_GATE_PATH;
+  return value;
+}
+
+function safeApiBase(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_API_BASE;
+  const value = raw.trim();
+  return /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(value) ? value : DEFAULT_API_BASE;
+}
+
+const API_BASE = safeApiBase(import.meta.env.VITE_API_BASE);
+const GATE_PATH = safeGatePath(import.meta.env.VITE_GATE_PATH);
 
 const TOKEN_KEY = 'llwa.admin.token';
 
