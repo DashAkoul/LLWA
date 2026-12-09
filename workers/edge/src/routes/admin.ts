@@ -42,7 +42,7 @@ export async function handleAdminUsers(
 }
 
 // ═════════════════════════════════════════════════════════════════════
-// GET /gate?action=admin-user-detail&telegramId=...
+// GET /gate?action=admin-user-detail&userId=...
 // ═════════════════════════════════════════════════════════════════════
 
 export async function handleAdminUserDetail(
@@ -51,14 +51,14 @@ export async function handleAdminUserDetail(
 ): Promise<Response> {
   const { env, requestId } = context;
   const url = new URL(request.url);
+  const userId = url.searchParams.get('userId');
 
-  const telegramId = Number(url.searchParams.get('telegramId'));
-  if (!Number.isFinite(telegramId) || telegramId <= 0) {
-    return jsonError('VALIDATION_ERROR', 'telegramId is required', requestId, env, 400);
+  if (!userId) {
+    return jsonError('VALIDATION_ERROR', 'userId is required', requestId, env, 400);
   }
 
   const r = repo(env);
-  const user = await r.findUserByTelegramId(telegramId);
+  const user = await r.findUserById(userId);
   if (!user) {
     return jsonError('NOT_FOUND', 'User not found', requestId, env, 404);
   }
@@ -75,7 +75,7 @@ export async function handleAdminUserDetail(
     {
       user: {
         id: user.id,
-        telegramId: user.telegram_id,
+        email: user.email ?? null,
         firstName: user.first_name,
         lastName: user.last_name,
         username: user.username,
@@ -109,9 +109,7 @@ export async function handleAdminUserDetail(
       lexical: {
         total: lexical.length,
         mastered: lexical.filter((l) => l.mastered).length,
-        boxes: [1, 2, 3, 4, 5].map(
-          (b) => lexical.filter((l) => l.box === b).length
-        ),
+        boxes: [1, 2, 3, 4, 5].map((b) => lexical.filter((l) => l.box === b).length),
       },
       telemetryCount: stats.length,
     },
@@ -119,14 +117,6 @@ export async function handleAdminUserDetail(
     env
   );
 }
-
-// ═════════════════════════════════════════════════════════════════════
-// POST /gate?action=admin-gift
-//
-// هدیه دستی اشتراک — دقیقاً همان چیزی که در تصمیمات قفل شد.
-// اگر extend=true باشد، از انتهای اشتراک فعال فعلی محاسبه می‌شود.
-// ═════════════════════════════════════════════════════════════════════
-
 export async function handleAdminGift(
   request: Request,
   context: RequestContext
@@ -145,43 +135,26 @@ export async function handleAdminGift(
     );
   }
 
-  const { userId: targetUserId, telegramId, planType, note, extend } = parsed.data;
-
+  const { userId, planType, note, extend } = parsed.data;
   const r = repo(env);
-
-  // ادمین را در دیتابیس پیدا کن (برای audit trail)
-  let adminRowId = adminUserId ?? null;
-  // ⚠️ کلید اصلی در اپ موبایل `userId` است؛ telegramId فقط برای
-  // کاربران قدیمی ربات نگه داشته شده است.
-  const target = targetUserId
-    ? await r.findUserById(targetUserId)
-    : telegramId
-      ? await r.findUserByTelegramId(telegramId)
-      : null;
+  const target = await r.findUserById(userId);
   if (!target) {
-    return jsonError(
-      'NOT_FOUND',
-      `No user with id ${targetUserId ?? telegramId}`,
-      requestId,
-      env,
-      404
-    );
+    return jsonError('NOT_FOUND', `No user with id ${userId}`, requestId, env, 404);
   }
 
   const existing = await r.getActiveSubscription(target.id);
-
   const subscription = await r.createSubscription({
     userId: target.id,
     planType,
     source: 'ADMIN_GIFT',
-    grantedBy: adminRowId,
+    grantedBy: adminUserId ?? null,
     grantNote: note ?? null,
     extend,
   });
 
-  if (adminRowId) {
+  if (adminUserId) {
     await r.logAdminGrant({
-      adminUserId: adminRowId,
+      adminUserId,
       targetUserId: target.id,
       subscriptionId: subscription.id,
       action: extend && existing ? 'EXTEND' : 'GIFT',
@@ -195,7 +168,8 @@ export async function handleAdminGift(
     {
       granted: true,
       target: {
-        telegramId: target.telegram_id,
+        id: target.id,
+        email: target.email ?? null,
         name: [target.first_name, target.last_name].filter(Boolean).join(' ') || '—',
       },
       subscription: {
@@ -211,33 +185,20 @@ export async function handleAdminGift(
     env
   );
 }
-
-// ═════════════════════════════════════════════════════════════════════
-// POST /gate?action=admin-revoke
-// ═════════════════════════════════════════════════════════════════════
-
 export async function handleAdminRevoke(
   request: Request,
   context: RequestContext
 ): Promise<Response> {
   const { env, requestId, userId: adminUserId } = context;
 
-  const body = await readJson(request);
-  const telegramId = Number((body as { telegramId?: unknown } | null)?.telegramId);
-
-  if (!Number.isFinite(telegramId) || telegramId <= 0) {
-    return jsonError('VALIDATION_ERROR', 'telegramId is required', requestId, env, 400);
+  const body = await readJson<{ userId?: string }>(request);
+  const targetUserId = body?.userId;
+  if (!targetUserId) {
+    return jsonError('VALIDATION_ERROR', 'userId is required', requestId, env, 400);
   }
 
   const r = repo(env);
-
-  let adminRowId = adminUserId ?? null;
-  if (!adminRowId) {
-    const admin = await r.findUserByTelegramId(context.telegramId!);
-    adminRowId = admin?.id ?? null;
-  }
-
-  const target = await r.findUserByTelegramId(telegramId);
+  const target = await r.findUserById(targetUserId);
   if (!target) {
     return jsonError('NOT_FOUND', 'User not found', requestId, env, 404);
   }
@@ -249,9 +210,9 @@ export async function handleAdminRevoke(
 
   await r.expireSubscription(active.id);
 
-  if (adminRowId) {
+  if (adminUserId) {
     await r.logAdminGrant({
-      adminUserId: adminRowId,
+      adminUserId,
       targetUserId: target.id,
       subscriptionId: active.id,
       action: 'REVOKE',
@@ -262,11 +223,6 @@ export async function handleAdminRevoke(
 
   return jsonSuccess({ revoked: true, subscriptionId: active.id }, requestId, env);
 }
-
-// ═════════════════════════════════════════════════════════════════════
-// GET /gate?action=admin-stats
-// ═════════════════════════════════════════════════════════════════════
-
 export async function handleAdminStats(
   request: Request,
   context: RequestContext
@@ -378,36 +334,32 @@ export async function handleAdminListAdmins(
   const r = repo(env);
 
   const dbAdmins = await r.listAdmins();
-  const envIds: number[] = [];
+  const envEmails = (env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
 
+  const envRows = await r.findUsersByEmails(envEmails);
   const present = new Set(
-    dbAdmins.map((a) => Number((a as { telegram_id: number }).telegram_id))
+    [...dbAdmins, ...envRows].map((a) => String((a as { email?: unknown }).email ?? '').toLowerCase())
   );
+  const missing = envEmails.filter((email) => !present.has(email));
+  const extraRows = await r.findUsersByEmails(missing);
 
-  // ادمین‌های env که در DB نقش ثبت‌شده ندارند را اضافه کن
-  const missing = envIds.filter((id) => !present.has(id));
-  const envRows = await r.findUsersByTelegramIds(missing);
-
-  const envAdmins = envRows.map((row) => ({
+  const envAdmins = [...envRows, ...extraRows].map((row) => ({
     ...row,
     admin_role: 'SUPER_ADMIN',
     is_env: true,
   }));
 
-  // نقش ادمین‌های DB را هم نرمال کن
+  const envSet = new Set(envEmails);
   const admins = dbAdmins.map((a) => ({
     ...a,
-    is_env: envIds.includes(Number((a as { telegram_id: number }).telegram_id)),
+    is_env: envSet.has(String((a as { email?: unknown }).email ?? '').toLowerCase()),
   }));
 
-  return jsonSuccess(
-    { admins: [...envAdmins, ...admins], roles: ROLES },
-    requestId,
-    env
-  );
+  return jsonSuccess({ admins: [...envAdmins, ...admins], roles: ROLES }, requestId, env);
 }
-
-/** تعیین/حذف نقش ادمین یک کاربر (فقط SUPER_ADMIN) */
 export async function handleAdminSetRole(
   request: Request,
   context: RequestContext
@@ -417,50 +369,37 @@ export async function handleAdminSetRole(
     return jsonError('UNAUTHORIZED', 'Only the main admin can change roles', requestId, env, 403);
   }
 
-  const body = await readJson<{ telegramId?: number; role?: string | null; title?: string | null }>(
+  const body = await readJson<{ userId?: string; role?: string | null; title?: string | null }>(
     request
   );
-  const telegramId = body?.telegramId;
+  const userId = body?.userId;
   const role = body?.role ?? null;
   const title =
     body?.title === undefined ? undefined : (body.title ?? '').trim().slice(0, 60) || null;
 
-  if (!telegramId || (role !== null && !ROLES.includes(role as never))) {
-    return jsonError('VALIDATION_ERROR', 'telegramId and a valid role are required', requestId, env, 400);
+  if (!userId || (role !== null && !ROLES.includes(role as never))) {
+    return jsonError('VALIDATION_ERROR', 'userId and a valid role are required', requestId, env, 400);
   }
-
 
   const r = repo(env);
-  const ok = await r.setAdminRole(telegramId, role, title);
+  const ok = await r.setAdminRoleById(userId, role, title);
   if (!ok) {
-    return jsonError(
-      'NOT_FOUND',
-      'کاربری با این آیدی پیدا نشد — کاربر باید ابتدا ربات را استارت کند.',
-      requestId,
-      env,
-      404
-    );
+    return jsonError('NOT_FOUND', 'User not found', requestId, env, 404);
   }
 
-  return jsonSuccess({ ok: true, telegramId, role, title }, requestId, env);
+  return jsonSuccess({ ok: true, userId, role, title }, requestId, env);
 }
-
-// ═════════════════════════════════════════════════════════════════════
-// Admin — ارسال پیام به کاربران
-// ═════════════════════════════════════════════════════════════════════
-
 export async function handleAdminMessageSend(
   request: Request,
   context: RequestContext
 ): Promise<Response> {
-  const { env, requestId, telegramId: senderTelegramId } = context;
+  const { env, requestId, userId: senderUserId } = context;
   const body = await readJson<{
-    telegramId?: number | null;
+    userId?: string;
     broadcast?: boolean;
     title?: string;
     body?: string;
     kind?: string;
-    sendViaBot?: boolean;
   }>(request);
 
   const text = (body?.body ?? '').trim().slice(0, 3000);
@@ -474,36 +413,30 @@ export async function handleAdminMessageSend(
   }
 
   const r = repo(env);
-  const botText = title ? `${title}\n\n${text}` : text;
-  const viaBot = body?.sendViaBot !== false;
 
-  // نام فرستنده برای تاریخچهٔ پنل مدیر (با لقب، اگر ثبت شده باشد)
   let senderName: string | null = null;
-  if (senderTelegramId) {
-    const me = await r.findUserByTelegramId(senderTelegramId);
+  if (senderUserId) {
+    const me = await r.findUserById(senderUserId);
     const base =
       [me?.first_name, me?.last_name].filter(Boolean).join(' ') ||
+      me?.email ||
       me?.username ||
-      `#${senderTelegramId}`;
-    const title = (me as { admin_title?: string | null } | null)?.admin_title;
-    senderName = title ? `${base} (${title})` : base;
+      senderUserId;
+    const senderTitle = (me as { admin_title?: string | null } | null)?.admin_title;
+    senderName = senderTitle ? `${base} (${senderTitle})` : base;
   }
 
-  // ── پیام همگانی ──────────────────────────────────────────────────
   if (body?.broadcast) {
-    const users = await r.listAllTelegramIds();
+    const users = await r.listAllUserIds();
     let sent = 0;
     for (const u of users) {
       try {
         await r.createAdminMessage({
           userId: u.id,
-          telegramId: u.telegram_id,
           title,
           body: text,
           kind,
-          senderTelegramId: senderTelegramId ?? null,
           senderName,
-          sentViaBot: viaBot,
         });
         sent++;
       } catch {
@@ -513,39 +446,26 @@ export async function handleAdminMessageSend(
     return jsonSuccess({ ok: true, broadcast: true, sent }, requestId, env);
   }
 
-  // ── پیام به یک کاربر ─────────────────────────────────────────────
-  const targetTelegramId = body?.telegramId;
-  if (!targetTelegramId) {
-    return jsonError('VALIDATION_ERROR', 'telegramId or broadcast is required', requestId, env, 400);
+  const targetUserId = body?.userId;
+  if (!targetUserId) {
+    return jsonError('VALIDATION_ERROR', 'userId or broadcast is required', requestId, env, 400);
   }
 
-  // کاربر را پیدا کن تا userId را داشته باشیم
-  const target = await r.findUserByTelegramId(targetTelegramId);
+  const target = await r.findUserById(targetUserId);
   if (!target) {
-    return jsonError(
-      'NOT_FOUND',
-      'کاربری با این آیدی پیدا نشد — کاربر باید ابتدا ربات را استارت کند.',
-      requestId,
-      env,
-      404
-    );
+    return jsonError('NOT_FOUND', 'User not found', requestId, env, 404);
   }
 
   await r.createAdminMessage({
     userId: target.id,
-    telegramId: targetTelegramId,
     title,
     body: text,
     kind,
-    senderTelegramId: senderTelegramId ?? null,
     senderName,
-    sentViaBot: viaBot,
   });
 
   return jsonSuccess({ ok: true, sent: 1 }, requestId, env);
 }
-
-/** تاریخچهٔ همهٔ پیام‌های ارسالی — با نام ادمین فرستنده (پنل مدیر) */
 export async function handleAdminMessagesList(
   _request: Request,
   context: RequestContext

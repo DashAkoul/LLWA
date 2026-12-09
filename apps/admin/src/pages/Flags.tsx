@@ -18,6 +18,11 @@ const KNOWN_FLAGS: { key: string; label: string; description: string }[] = [
   { key: 'story_part', label: 'بخش داستان', description: 'بخش سوم درس (داستان + درک مطلب).' },
   { key: 'payments', label: 'پرداخت', description: 'درگاه پرداخت و خرید اشتراک.' },
   { key: 'push_notifications', label: 'اعلان‌ها', description: 'یادآور روزانه با Expo Push.' },
+  {
+    key: 'curriculum_plan_nodes',
+    label: 'گره‌های برنامهٔ درسی',
+    description: 'فاز ۳: چرخه از plan_nodes و کتابخانهٔ محتوا مونتاژ میشود (بدون AI). پیشفرض خاموش.',
+  },
 ];
 
 export default function Flags() {

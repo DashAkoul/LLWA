@@ -52,7 +52,11 @@ import {
   handleDebugDelta,
   runCycleGeneration,
 } from './routes/learn';
-import { handlePlans, handleCreateInvoice } from './routes/store';
+import {
+  handlePlans,
+  handleCreateInvoice,
+  handleConfirmStorePurchase,
+} from './routes/store';
 import {
   handleSupportCreate,
   handleSupportList,
@@ -85,6 +89,12 @@ import {
   runHourlyMaintenance,
   runBackgroundGeneration,
 } from './services/cron';
+import {
+  handleContentImport,
+  handleContentItems,
+  handleContentVariants,
+  handleContentReview,
+} from './routes/content';
 import {
   handleAdminListProviders,
   handleAdminCreateProvider,
@@ -459,6 +469,8 @@ async function dispatch(
       return handlePlans(request, context);
     case 'create-invoice':
       return handleCreateInvoice(request, context);
+    case 'confirm-store-purchase':
+      return handleConfirmStorePurchase(request, context);
 
     // پشتیبانی (تیکت)
     case 'support-create':
@@ -541,6 +553,16 @@ async function dispatch(
       return handleAdminTestProvider(request, context);
     case 'admin-ai-provider-models':
       return handleAdminListProviderModels(request, context);
+
+    // admin — کتابخانهٔ محتوا (فاز ۱)
+    case 'content-import':
+      return handleContentImport(request, context);
+    case 'content-items':
+      return handleContentItems(request, context);
+    case 'content-variants':
+      return handleContentVariants(request, context);
+    case 'content-review':
+      return handleContentReview(request, context);
 
     default:
       return jsonError('NOT_FOUND', `Unknown action`, context.requestId, env, 404);

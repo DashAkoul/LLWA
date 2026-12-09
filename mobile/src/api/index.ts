@@ -64,7 +64,6 @@ export interface PlanDto {
   titleEn: string;
   durationDays: number;
   priceIrr: number;
-  priceStars: number;
   discountPercent: number;
   isActive: boolean;
   badge?: string | null;
@@ -175,7 +174,17 @@ export const api = {
 
   health: () => callApi<Record<string, unknown>>('health', { anonymous: true }),
 
-  plans: () => callApi<{ plans: PlanDto[] }>('plans', { anonymous: true }),
+  plans: () =>
+    callApi<{
+      plans: PlanDto[];
+      paymentMethods: {
+        bazaar: boolean;
+        myket: boolean;
+        zarinpal: boolean;
+        adminReceipt: boolean;
+        telegramStars: boolean;
+      };
+    }>('plans', { anonymous: true }),
 
   // ── مسیر یادگیری ────────────────────────────────────────────────
   home: () => callApi<HomeResponse>('home'),
@@ -305,11 +314,17 @@ export const api = {
       coinsBalance: number;
     }>('preview-discount', { planId }),
 
-  createInvoice: (planId: string, useCoins = false) =>
-    callApi<{ invoiceUrl?: string; paymentUrl?: string; amountIrr?: number; authority?: string }>(
-      'create-invoice',
-      { method: 'POST', body: { planId, useCoins } }
-    ),
+  confirmStorePurchase: (body: {
+    provider: 'bazaar' | 'myket';
+    sku: string;
+    purchaseToken: string;
+    orderId?: string;
+  }) =>
+    callApi<{
+      granted?: boolean;
+      alreadyGranted?: boolean;
+      subscriptionId?: string;
+    }>('confirm-store-purchase', { method: 'POST', body }),
 
   // ── پشتیبانی ────────────────────────────────────────────────────
   supportCreate: (body: { subject: string; body: string; category: string }) =>

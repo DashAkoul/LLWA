@@ -15,21 +15,10 @@ import {
 } from '../services/repository';
 import { SupabaseClient } from '../services/supabase';
 
-/** اطلاعات کاربر تلگرام — مشترک بین دو مسیر ورود */
-interface TelegramIdentity {
-  id: number;
-  first_name: string;
-  last_name?: string;
-  username?: string;
-  photo_url?: string;
-  language_code?: string;
-}
-
 /**
- * POST /gate?action=auth
+ * POST /gate?action=auth-google
  *
- * مسیر ورود مینی‌اپ تلگرام: initData امضاشده را با JWT کوتاه‌عمر عوض می‌کند.
- * (اپ موبایل از `auth-google` استفاده می‌کند.)
+ * ورود اپ موبایل با Google idToken — JWT کوتاه‌عمر با هویت `userId`.
  */
 export async function handleAuthGoogle(
   request: Request,
@@ -157,7 +146,7 @@ async function finalizeSession(
     {
       // ⚠️ نام‌ها باید دقیقاً با AuthClaims بخوانند (camelCase).
       // میدلور auth.ts این فیلدها را مستقیم روی context می‌گذارد.
-      // هویت اصلی `userId` است؛ telegramId/googleSub اختیاری‌اند.
+      // هویت اصلی `userId` است؛ googleSub اختیاری است
       googleSub: identity.googleSub,
       email: identity.email,
       userId: user.id,
@@ -357,17 +346,15 @@ export async function handleMe(
   request: Request,
   context: RequestContext
 ): Promise<Response> {
-  const { env, requestId, userId, telegramId, email } = context;
-  if (!userId && !telegramId) {
+  const { env, requestId, userId, email } = context;
+  if (!userId) {
     return jsonError('UNAUTHORIZED', 'No identity', requestId, env, 401);
   }
 
   const db = new SupabaseClient(env);
   const repo = new ContentRepository(db, env);
 
-  const user = userId
-    ? await repo.findUserById(userId)
-    : await repo.findUserByTelegramId(telegramId!);
+  const user = await repo.findUserById(userId);
 
   if (!user) {
     return jsonError('NOT_FOUND', 'User not found', requestId, env, 404);

@@ -162,7 +162,6 @@ export interface PlanDefinition {
   titleEn: string;
   durationDays: number;
   priceIrr: number;
-  priceStars: number;
   discountPercent: number;
   badge: string | null;
 }
@@ -171,23 +170,23 @@ export const PLAN_DEFINITIONS: readonly PlanDefinition[] = [
   // اشتراک ۲ هفته‌ای: بدون تخفیف — هدفش فقط «شروع ارزان» برای ترغیب کاربر است
   {
     id: '2_weeks', planType: '2_WEEKS', titleFa: '۲ هفته‌ای', titleEn: '2 Weeks',
-    durationDays: 14, priceIrr: 400_000, priceStars: 100, discountPercent: 0, badge: null,
+    durationDays: 14, priceIrr: 400_000, discountPercent: 0, badge: null,
   },
   {
     id: '1_month', planType: '1_MONTH', titleFa: '۱ ماهه', titleEn: '1 Month',
-    durationDays: 30, priceIrr: 750_000, priceStars: 175, discountPercent: 5, badge: 'POPULAR',
+    durationDays: 30, priceIrr: 750_000, discountPercent: 5, badge: 'POPULAR',
   },
   {
     id: '3_months', planType: '3_MONTHS', titleFa: '۳ ماهه', titleEn: '3 Months',
-    durationDays: 90, priceIrr: 1_800_000, priceStars: 400, discountPercent: 12, badge: null,
+    durationDays: 90, priceIrr: 1_800_000, discountPercent: 12, badge: null,
   },
   {
     id: '6_months', planType: '6_MONTHS', titleFa: '۶ ماهه', titleEn: '6 Months',
-    durationDays: 180, priceIrr: 3_200_000, priceStars: 700, discountPercent: 18, badge: null,
+    durationDays: 180, priceIrr: 3_200_000, discountPercent: 18, badge: null,
   },
   {
     id: '1_year', planType: '1_YEAR', titleFa: '۱ ساله', titleEn: '1 Year',
-    durationDays: 365, priceIrr: 5_500_000, priceStars: 1_150, discountPercent: 25, badge: 'BEST_VALUE',
+    durationDays: 365, priceIrr: 5_500_000, discountPercent: 25, badge: 'BEST_VALUE',
   },
 ] as const;
 

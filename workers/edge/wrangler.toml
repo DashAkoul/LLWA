@@ -76,9 +76,10 @@ class_name = "CycleGenerationWorkflow"
 # ─────────────────────────────────────────────────────────────────────
 # Secrets (با `wrangler secret put NAME` تنظیم کنید — در فایل نگذارید)
 #
-#   TELEGRAM_BOT_TOKEN
-#   TELEGRAM_WEBHOOK_SECRET
-#   TELEGRAM_ADMIN_BOT_TOKEN
+#   BAZAAR_VERIFY_URL
+#   BAZAAR_API_TOKEN
+#   MYKET_VERIFY_URL
+#   MYKET_API_TOKEN
 #   SUPABASE_URL
 #   SUPABASE_ANON_KEY
 #   SUPABASE_SERVICE_ROLE_KEY

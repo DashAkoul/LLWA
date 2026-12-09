@@ -13,23 +13,20 @@
 | بخش | وضعیت |
 |---|---|
 | قواعد عمومی، کدهای خطا | ✅ اصلاح و تأیید شد |
-| فهرست اکشن‌ها (۶۷ مورد) | ✅ از `index.ts` استخراج شد |
+| فهرست اکشن‌ها (۷۲ مورد) | ✅ از `index.ts` استخراج شد |
 | §۱ احراز هویت | ✅ بازنویسی شد (گوگل، نه `initData`) |
 | §۲ خانه و دروس، §۳ تلمتری، §۴ پروفایل | ⚠️ بدنه‌ها تأیید نشده؛ schema در کد |
-| §۵ فروشگاه و پرداخت | 🪦 **منسوخ** — Stars حذف شد (`0018`)، پرداخت واقعی ندارد |
-| §۶ ادمین | ⚠️ بخشی **شکسته** — هنوز با `telegramId` کار می‌کند (پایین را ببینید) |
+| §۵ فروشگاه و پرداخت | ✅ اسکلت کافهبازار/مایکت؛ credential و SDK بومی باقی است |
+| §۶ ادمین | ✅ اصلاح شد — شناسایی کاربر فقط با `userId` (UUID) |
 | §۷ ربات‌ها | 🪦 **منسوخ** — ربات تلگرام وجود ندارد |
 | §۸ رمزنگاری payload | 🪦 غیرفعال و بی‌مصرف |
 
-### 🔴 نقص شناخته‌شده: اکشن‌های ادمین با `telegramId`
+### ✅ هویت ادمین: `userId` (UUID)
 
-مهاجرت `0018_deprecate_telegram.sql` ستون `users.telegram_id` را **حذف کرده**،
-ولی این مسیرها هنوز با آن کوئری می‌زنند و در زمان اجرا خطا می‌دهند:
-`admin-user-detail`، `admin-gift`، `admin-revoke`، `admin-message-send`،
-و بخشی از `admin-support-*`. علت: `findUserByTelegramId()` در
-`services/repository.ts` به ستونی اشاره می‌کند که وجود ندارد.
-**اصلاح پیشنهادی:** شناسایی کاربر با `userId` (UUID) — همان چیزی که JWT
-همین حالا در claim `userId` حمل می‌کند.
+بعد از `0018_deprecate_telegram.sql` و `0020_drop_telegram_leftovers.sql`
+هیچ مسیر ادمینی با `telegram_id` کار نمیکند. تمام اکشنها کاربر را با
+`userId` (همان claim موجود در JWT) پیدا میکنند. نقش SUPER_ADMIN از
+`ADMIN_EMAILS` یا `users.admin_role` تعیین میشود.
 
 ## قواعد عمومی
 
@@ -53,6 +50,7 @@
 | `CYCLE_NOT_READY` | 409 | چرخه فعال وجود ندارد یا در حال تولید است |
 | `RATE_LIMITED` | 429 | عبور از محدودیت نرخ |
 | `CONTENT_REJECTED` | 400 | ورودی توسط فیلتر محتوا رد شد |
+| `CONTENT_INVALID` | 400 | نسخهٔ محتوا قواعد قطعی `validateItemContent` را رد کرد (بازبینی فاز ۱) |
 | `VALIDATION_ERROR` | 400 | اسکیمای ورودی معتبر نیست |
 | `NOT_FOUND` | 404 | اکشن یا منبع وجود ندارد |
 | `AI_UNAVAILABLE` | 502 | همه ارائه‌دهنده‌های هوش مصنوعی شکست خوردند |
@@ -62,7 +60,7 @@
 > کدهای `INVALID_INIT_DATA` و `LESSON_LOCKED` که در نسخهٔ قبلی این سند بودند
 > در کد **وجود ندارند** و حذف شدند.
 
-## فهرست اکشن‌ها (۶۷ مورد، استخراج‌شده از `workers/edge/src/index.ts`)
+## فهرست اکشن‌ها (۷۲ مورد، استخراج‌شده از `workers/edge/src/index.ts`)
 
 | گروه | اکشن‌ها |
 |---|---|
@@ -70,11 +68,17 @@
 | درس و چرخه | `home`، `get-today-lesson`، `complete-lesson`، `due-reviews`، `review-submit`، `retry-cycle`، `gen-status`، `preview-discount` |
 | تمرین | `roleplay-start`، `roleplay-turn`، `roleplay-finish`، `evaluate-free-write`، `delayed-check`، `delayed-submit`، `calibration-test`، `calibration-submit`، `mark-part`، `debug-delta` |
 | پروفایل | `me`، `onboarding`، `update-profile`، `delete-account`، `progress`، `telemetry` |
-| فروشگاه | `plans`، `create-invoice`، `set-coin-rate` |
+| فروشگاه | `plans`، `create-invoice`، `confirm-store-purchase`، `set-coin-rate` |
 | پشتیبانی | `support-create`، `support-list`، `support-thread`، `support-reply`، `support-close`، `messages-list`، `messages-read` |
 | ادمین | `admin-users`، `admin-user-detail`، `admin-gift`، `admin-revoke`، `admin-stats`، `admin-list-admins`، `admin-set-role`، `admin-map`، `admin-flags`، `admin-flag-set`، `admin-plans`، `admin-plan-create`، `admin-plan-update`، `admin-plan-delete`، `admin-prompts`، `admin-prompt-save`، `admin-prompt-activate`، `admin-support-list`، `admin-support-thread`، `admin-support-reply`، `admin-messages-list`، `admin-message-send` |
 | ادمین AI | `admin-ai-providers`، `admin-ai-provider-create`، `admin-ai-provider-update`، `admin-ai-provider-delete`، `admin-ai-provider-reorder`، `admin-ai-provider-test`، `admin-ai-provider-models` |
+| ادمین — کتابخانهٔ محتوا | `content-import`، `content-items`، `content-variants`، `content-review` |
 | سلامت | `health` |
+
+> فاز ۳ (اتصال موتور برنامه) **هیچ اکشن جدیدی اضافه نکرد**. فقط فلگ سمت
+> سرور `curriculum_plan_nodes` (پیشفرض خاموش) منبع تولید چرخه را عوض میکند:
+> خاموش ⇒ مسیر AI قدیمی، روشن ⇒ اسکلت قطعی + مونتاژ از کتابخانه. شکل پاسخ
+> API و ساختار `part_1_data` تغییری نکردهاند.
 
 ---
 
@@ -282,53 +286,68 @@
 
 ---
 
-## ۵. فروشگاه و پرداخت 🪦 منسوخ
+## ۵. فروشگاه و پرداخت (کافهبازار / مایکت)
 
-> این بخش جریان **Telegram Stars** را توصیف می‌کند. مهاجرت `0018` جدول
-> `star_transactions` و ستون‌های `price_stars` را حذف کرد، ولی
-> `routes/store.ts` هنوز به `finalPriceStars` و `create-invoice` (لینک
-> `t.me/$…`) اشاره می‌کند. یعنی این مسیر **کار نمی‌کند و مالک محصولی ندارد**.
-> پرداخت واقعی (زرین‌پال/کافه‌بازار/مایکت) تصمیم باز ۱ در `docs/PLAN.md` §۶
-> است و در فاز ۵ ساخته می‌شود.
+تصمیم فاز ۵: پرداخت داخلی کافهبازار / مایکت. Telegram Stars کاملاً حذف شد.
+سرور **هیچ** مبلغ یا entitlementای را از کلاینت نمیپذیرد: فقط token خرید
+دریافت میکند، آن را نزد فروشگاه تأیید میکند و سپس اشتراک اعطا مینماید.
 
 ### `GET ?action=plans` — عمومی
 ```json
 {
   "plans": [
     { "id": "1_month", "planType": "1_MONTH", "titleFa": "۱ ماهه", "durationDays": 30,
-      "priceIrr": 750000, "priceStars": 175, "discountPercent": 20,
-      "finalPriceIrr": 600000, "finalPriceStars": 140, "badge": "POPULAR", "isActive": true }
+      "priceIrr": 750000, "discountPercent": 5, "finalPriceIrr": 712500,
+      "badge": "POPULAR", "isActive": true }
   ],
-  "paymentMethods": { "telegramStars": true, "zarinpal": false, "adminReceipt": false },
-  "starsOnly": true
+  "paymentMethods": {
+    "bazaar": true, "myket": false, "zarinpal": false,
+    "adminReceipt": false, "telegramStars": false
+  },
+  "starsOnly": false
 }
 ```
 
-### `POST ?action=create-invoice`
+### `POST ?action=confirm-store-purchase`
 ```json
-{ "planId": "1_month" }
+{
+  "provider": "bazaar",
+  "sku": "1_month",
+  "purchaseToken": "...",
+  "orderId": "..."
+}
 ```
-پاسخ: `{ "invoiceLink": "https://t.me/$...", "planId": "1_month", "amountStars": 140, "planTitle": "۱ ماهه" }`
+پاسخ موفق: `{ "ok": true, "data": { "granted": true, "subscription": {...} } }`
+در صورت تکرار همان token: `{ "alreadyGranted": true, "subscriptionId": "..." }`.
 
-سپس کلاینت `openInvoice(invoiceLink)` را صدا می‌زند. تلگرام بعد از پرداخت، `successful_payment` را به وب‌هوک ربات می‌فرستد و اشتراک آنجا شارژ می‌شود.
+خطاها: `503 PAYMENT_UNAVAILABLE` وقتی endpoint تأیید تنظیم نشده،
+`402 PAYMENT_VERIFICATION_FAILED` وقتی فروشگاه token را رد کرد،
+`404` برای SKU ناشناخته.
 
-**اعتبارسنجی سمت سرور:** در `fulfilStarPayment` مبلغ پرداخت‌شده با قیمت پلن مقایسه می‌شود. پرداخت کمتر از مبلغ مورد انتظار رد می‌شود. همچنین `telegram_payment_charge_id` یکتاست، پس تکرار update باعث شارژ دوباره نمی‌شود.
+**idempotency:** جدول `store_purchases` با `(provider, purchase_token)` یکتا
+مانع اعطای دوباره میشود. `sku` برگشتی از فروشگاه حتماً با `sku` درخواستی مقایسه
+میشود. توکنها فقط از env (`BAZAAR_VERIFY_URL`، `BAZAAR_API_TOKEN`،
+`MYKET_VERIFY_URL`، `MYKET_API_TOKEN`) خوانده میشوند.
+
+### `POST ?action=create-invoice` — legacy
+همیشه `410 PAYMENT_UNAVAILABLE` برمیگرداند تا کلاینت قدیمی پیام روشن ببیند.
+
+> نصب SDK بومی کافهبازار/مایکت و گرفتن credential فروشگاه خارج از مخزن
+> باقی است؛ تا آن زمان روتها با پیکربندی غیرواقعی 503 میدهند و هیچ اشتراکی
+> اعطا نمیشود.
 
 ---
 
 ## ۶. ادمین
 
-> ⚠️ **بخشی از این بخش شکسته است.** `admin-user-detail`، `admin-gift`،
-> `admin-revoke` و `admin-message-send` هنوز کاربر را با `telegramId`
-> شناسایی می‌کنند، در حالی که ستون `users.telegram_id` حذف شده است.
-> اصلاح: پارامتر `userId` (UUID).
-
-مسیرها نیاز به `TELEGRAM_ADMIN_IDS` دارند (با کاما جدا). در غیر این صورت ۴۰۳.
+> مسیرها نیاز به نقش ادمین دارند: ایمیل در `ADMIN_EMAILS` یا `users.admin_role`.
+> در غیر این صورت ۴۰۳.
 
 ### `GET ?action=admin-users&limit=25&offset=0&q=علی`
-جستجو با `q`: اگر عددی باشد روی `telegram_id`، وگرنه روی `username` و `first_name`.
+جستجو با `q` روی `email`، `username` و `first_name`.
 
-### `GET ?action=admin-user-detail&telegramId=123456`
+
+### `GET ?action=admin-user-detail&userId=<uuid>`
 اطلاعات کامل: کاربر، اشتراک، چرخه، آمار واژگان در ۵ جعبه.
 
 ### `POST ?action=admin-gift` ★
@@ -336,7 +355,7 @@
 
 ```json
 {
-  "telegramId": 123456789,
+  "userId": "8f14e45f-ea0f-4a2b-9c1d-2f7a9b0c3d11",
   "planType": "3_MONTHS",
   "extend": true,
   "note": "هدیه تبلیغاتی"
@@ -350,7 +369,7 @@
 ```json
 {
   "granted": true,
-  "target": { "telegramId": 123456789, "name": "علی رضایی" },
+  "target": { "id": "8f14e45f-...", "email": "ali@example.com", "name": "علی رضایی" },
   "subscription": { "id": "uuid", "planType": "3_MONTHS", "startsAt": "...", "expiresAt": "...", "source": "ADMIN_GIFT" },
   "replacedActive": false
 }
@@ -360,7 +379,7 @@
 
 ### `POST ?action=admin-revoke`
 ```json
-{ "telegramId": 123456789 }
+{ "userId": "8f14e45f-ea0f-4a2b-9c1d-2f7a9b0c3d11" }
 ```
 
 ### `GET ?action=admin-stats`
@@ -449,6 +468,26 @@
 
 ---
 
+### ۶.۱ کتابخانهٔ محتوا (فاز ۱)
+
+چهار اکشن فقط ادمین. محتوا در این مسیرها **ساخته/ویرایش نمیشود**؛ نسخهها
+فقط یک مرحله در ماشین حالت جلو میروند (`draft → validating → approved →
+published`). نسخهٔ `published` تغییرناپذیر است.
+
+| اکشن | متد | ورودی | پاسخ `data` |
+|---|---|---|---|
+| `content-import` | POST | `{ limit?: number }` (۱..۱۰۰۰) | `{ imported: { items, variants } }` |
+| `content-items` | GET | `limit`، `offset` | `{ items, publishedVariants }` |
+| `content-variants` | GET | `status?` | `{ variants }` |
+| `content-review` | POST | `{ variantId, decision: 'approved' \| 'blocked', note? }` | `{ ok, from, to }` |
+
+`content-review` قبل از `validating → approved`، `validateItemContent` را با
+قواعد قطعی (`@llwa/shared/curriculum`) اجرا میکند؛ در صورت نقص، پاسخ
+`CONTENT_INVALID` با جزئیات مشکلات برگردانده میشود. پیشبرد `draft → validating`
+یک اقدام فنی است و در تاریخچهٔ بازبینی ثبت نمیشود.
+
+---
+
 ## ۷. وب‌هوک‌ها و مسیرهای داخلی 🪦 منسوخ
 
 > ربات تلگرام (کاربر و ادمین) دیگر وجود ندارد. اکشن‌های `*-bot` در
@@ -465,9 +504,9 @@
 
 ### دستورات ربات ادمین
 ```
-/gift <telegram_id> <plan> [روزهای اضافه]
-/user <telegram_id>
-/revoke <telegram_id>
+/gift <userId> <plan> [روزهای اضافه]
+/user <userId>
+/revoke <userId>
 /stats
 /plans
 /help

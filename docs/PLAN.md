@@ -30,16 +30,16 @@
 | موبایل | React Native / Expo (اندروید + iOS)، صفحه‌های lesson/roadmap/review/roleplay/store/support | `mobile/app/**` |
 | API | Cloudflare Worker، ~۵۰ هندلر، rate limit، فیلتر prompt injection | `workers/edge/src/index.ts` |
 | احراز هویت | Google (idToken + JWKS)، demo (خاموش در prod)، ورود پنل ادمین | `routes/auth.ts`، `0015_google_auth.sql` |
-| DB | ۱۹ مهاجرت: users، subscriptions، cycles، lessons، telemetry، lexicon_words/entries/senses، ai_prompts، feature_flags، audit_log | `supabase/migrations/**` |
+| DB | ۲۲ مهاجرت: users، subscriptions، cycles، lessons، telemetry، lexicon_words/entries/senses، ai_prompts، feature_flags، audit_log | `supabase/migrations/**` |
 | چرخه | ۷ روز (۵ آموزش + ۶ آزمون پنهان + ۷ تثبیت)، `lessons.part_1_data`/`part_2_data` به‌صورت jsonb | `0001_init.sql` |
 | تولید درس | **کل درس با AI تولید می‌شود** (`ai-planner` + `ai-engine`) | `services/ai-planner.ts`، `routes/learn.ts` |
 | مرور | Leitner ۵ خانه با ease، بازه‌های واقعی زمانی | `packages/shared/src/engine/index.ts` |
 | نقشه | مراحل قطعی از قالب + معیار **سنجه‌ای** (`StageCriteria`) | `services/learning-map.ts` |
 | AI | چند provider با fallback، vault رمزنگاری‌شده، throttle، prompt registry در DB، صف QStash | `services/ai-*.ts` |
 | ادمین | کاربران، پلن‌ها، providerها، پشتیبانی، پیام، پرامپت، فلگ | `apps/admin/**`، `routes/admin*.ts` |
-| پرداخت | Telegram Stars (بازماندهٔ مینی‌اپ حذف‌شده) — **عملاً بی‌صاحب** | `routes/store.ts` |
+| پرداخت | کافهبازار / مایکت (اسکلت سرور + `confirm-store-purchase`)؛ اعطای اشتراک بعد از تأیید token و idempotent via `store_purchases` | `routes/store.ts` |
 | رسانه | TTS + S3 | `routes/media.ts`، `services/tts.ts` |
-| تست | ۷۶ تست edge + ۱۷۳ تست shared | `npm test` |
+| تست | ۸۰ تست edge + ۱۹۲ تست shared | `npm test` |
 | **موتور برنامه (جدید، وصل‌نشده)** | `@llwa/shared/curriculum` + جداول `roadmaps`/`plan_nodes`/`roadmap_amendments` | `packages/shared/src/engine/curriculum/**`، `0019_curriculum.sql` |
 | پارامترها | مقادیر **در کد هاردکد** شده: `DEFAULT_MASTERY`، `DEFAULT_CYCLE_RULES`، `DEFAULT_LESSON_RULES` (زیرمجموعهٔ هم‌ارز `config/parameters.yaml`) | `curriculum/types.ts` |
 | قالب‌های مسیر | `config/path_templates/preset_{A,B}_*.yaml` — **داده است، خوانده نمی‌شود** | `config/path_templates/**` |
@@ -110,7 +110,7 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
 | ۱۱ | تطبیق = موتور قاعده | `ai-planner` تصمیم برنامه را به مدل می‌دهد | ۳ |
 | ۱۲ | فراخوانی مدل فقط از بک‌اند | رعایت شده | — |
 | ۱۳ | فلگ سمت سرور | زیرساخت هست؛ ماژول‌های جدید gate نشده‌اند | ۵ |
-| ۱۴ | پول/سکه سمت سرور | Stars شکسته؛ پرداخت واقعی ندارد | ۵ (تصمیم لازم) |
+| ۱۴ | پول/سکه سمت سرور | اسکلت درونبرنامه آماده؛ credential فروشگاه لازم است | ۵ (تصمیم: کافهبازار/مایکت) |
 | ۱۵ | زبان = داده | رعایت شده (`packages/shared/locales`) | — |
 | ۱۶ | Google-only، هویت = sub | Google هست؛ `JWT.sub` = گوگل sub ولی جداول با `users.id` | ۳ (نگاشت) |
 
@@ -138,7 +138,7 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
 **فاز ۳ — اتصال موتور برنامه**
 `validateLearningMap` در `ai-planner`، نوشتن `plan_nodes`، `evaluateCycle` بعد
 از روز ۷، مسیر amendment، نگاشت `sub → users.id` برای RLS.
-طرح دقیق شش درز (S0..S5)، مهاجرت `0020` و مرز قطعیت: **[`CYCLE-WIRING.md`](CYCLE-WIRING.md)**.
+طرح دقیق شش درز (S0..S5)، مهاجرت `0023` و مرز قطعیت: **[`CYCLE-WIRING.md`](CYCLE-WIRING.md)**.
 *پذیرش:* نقشهٔ نامعتبر ذخیره نمی‌شود؛ چرخهٔ شکست‌خورده remediation می‌سازد؛
 روز ۷ بدون روز ۶ بسته نمی‌شود؛ amendment بدون دلیل رد می‌شود؛ `skeleton` با
 ورودی یکسان خروجی یکسان می‌دهد؛ یک گره چرخه دو ردیف `cycles` نمی‌سازد (چهار تست + دو).
@@ -148,7 +148,7 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
 *پذیرش:* باز کردن درس در حالت پرواز؛ replay یک batch هیچ رویدادی را دوباره اعمال نمی‌کند.
 
 **فاز ۵ — اقتصاد و پاکسازی**
-پرداخت واقعی (تصمیم باز)، حذف بقایای Stars، gate کردن ماژول‌های جدید با فلگ،
+پرداخت درونبرنامه کافهبازار/مایکت (تصمیم گرفته شد)؛ credential فروشگاه، نصب SDK بومی و تست خرید واقعی باقی است.
 ممیزی امنیتی.
 *پذیرش:* خرید واقعی تست‌شده در sandbox؛ فلگ خاموش ⇒ اندپوینت ۴۰۳.
 
@@ -159,11 +159,11 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
   `curriculum_assembly`.
 - **cutover فقط بعد از سبز شدن پذیرش فاز ۲**؛ بعد از آن تولید کل‌درس خاموش
   می‌شود (نه حذف — یک نسخه عقب‌نشینی بماند).
-- هر مهاجرت شمارهٔ بعدی (`0020_…`) و کامنت «چرا» داشته باشد، مثل ۰۰۱۹.
+- هر مهاجرت شمارهٔ بعدی (`0023_…`) و کامنت «چرا» داشته باشد، مثل ۰۰۱۹.
 
 ## ۶. تصمیم‌های باز (بدون تصمیم، فاز مربوطه شروع نمی‌شود)
 
-1. **پرداخت**: زرین‌پال/کافه‌بازار/مایکت؟ Stars حذف شود؟ (فاز ۵)
+1. **پرداخت**: ✅ کافهبازار/مایکت (اسکلت سرور پیاده شد؛ credential و SDK بومی لازم است).
 2. **مجوز lexicon**: منبع Longman 3000 مجاز است در محصول تجاری استفاده شود؟ (فاز ۱)
 3. **نگاشت هویت برای RLS**: `JWT.sub` (گوگل sub) → `users.id` کجا نگاشت شود؟ (فاز ۳)
 4. **بازبین محتوا**: چه کسی `published` می‌کند و با چه SLA؟ (فاز ۱)
@@ -177,18 +177,35 @@ AI فقط شکاف کتابخانه را پر می‌کند و تصمیم برن
 | 2026-12-08 | پیش‌فاز | — | کتابخانهٔ محتوا در `curriculum/content.ts` (AS-IS، وصل‌نشده) |
 | 2026-12-08 | پیش‌فاز | `4dadc00` | انتقال `docs/spec/` + `content/seed/` + همین سند |
 | 2026-12-08 | پیش‌فاز | `448cbb2` | انتقال `config/parameters.yaml`، `config/path_templates/`، `docs/spec/KICKOFF_REPORT.md` |
-| 2026-12-08 | فاز ۰ | (این کامیت) | بازنویسی `ARCHITECTURE.md` بر اساس کد واقعی؛ اصلاح `docs/API_CONTRACTS.md` (احراز هویت گوگل، عمر JWT، کدهای خطا، فهرست ۶۷ اکشن) و `README.md` |
+| 2026-12-08 | فاز ۰ | (این کامیت) | بازنویسی `ARCHITECTURE.md` بر اساس کد واقعی؛ اصلاح `docs/API_CONTRACTS.md` (احراز هویت گوگل، عمر JWT، کدهای خطا، فهرست ۶۸ اکشن) و `README.md` |
 | 2026-12-08 | پیش‌فاز | (این کامیت) | **قرارداد الزام‌آور**: `docs/CONTRACT.md` + `curriculum/contract.ts` + ۱۹ تست ضدراستی؛ طرح اتصال فاز ۳ در `docs/CYCLE-WIRING.md`؛ `AGENTS.md` |
+| 2026-12-09 | فاز ۰ | (این کامیت) | ترمیم محیط npm (symlinkهای قدیمی @llwa)؛ اضافه شدن وابستگیهای گمشدهٔ موبایل (`i18next`، `react-i18next`، `@tanstack/react-query`)؛ `npm run typecheck` و `npm test` سبز (۸۰ edge + ۱۹۲ shared) |
+| 2026-12-09 | فاز ۵ | (این کامیت) | تصمیم پرداخت: کافهبازار/مایکت؛ `confirm-store-purchase` + `store-billing.ts` + مهاجرت `0021_store_purchases.sql`؛ حذف Stars از مدلها |
+| 2026-12-09 | فاز ۰ | (این کامیت) | حذف کامل هویت تلگرام از Worker/Admin/Repository/RLS؛ مهاجرت `0020_drop_telegram_leftovers.sql`؛ تمام اکشنها با `userId` (UUID) |
+| 2026-12-09 | فاز ۱ | (این کامیت) | کتابخانهٔ محتوا به مسیر محصول آمد: مهاجرت `0022_content_library.sql` + `import_lexicon_to_content()`؛ چهار اکشن ادمین (`content-import/items/variants/review`)؛ صفحهٔ بازبینی در کنسول ادمین؛ ۳ تست قفلکنندهٔ ماشین حالت؛ `npm run typecheck` و `npm test` سبز (۸۳ edge + ۱۹۲ shared) |
+| 2026-12-09 | فاز ۳ | (این کامیت) | اتصال موتور برنامه: مهاجرت `0023_plan_link.sql`؛ سرویس `plan-graph.ts` (S0/S1/S2/S3/S5) + `lesson-assembly.ts` (S4)؛ فلگ `curriculum_plan_nodes` (پیشفرض خاموش، dual-read در یک نقطه)؛ ۱۳ تست جدید (اسکلت قطعی، بستن چرخه، amendment، مونتاژ بدون AI)؛ `npm run typecheck` و `npm test` سبز (۹۶ edge + ۱۹۲ shared) |
 
 **وضعیت فاز ۰:** مستندات ✅ انجام شد — هیچ سندی دیگر Telegram را به‌عنوان
 معماری فعلی توصیف نمی‌کند؛ تصمیم‌های منسوخ در `ARCHITECTURE.md` §۹ آرشیو شده‌اند
-(پاک نشده‌اند). **باقی‌ماندهٔ فاز ۰:** فقط ثبت تصمیم پرداخت (تصمیم باز ۱ در §۶)
-که بدون نظر کارفرما انجام نمی‌شود.
+(پاک نشده‌اند). تصمیم پرداخت هم ثبت شد (تصمیم ۱ در §۶)، پس فاز ۰ بسته است.
 
 **حذف پروژهٔ موازی:** کاربر خودش دستی انجام می‌دهد (لوکال + گیت‌هاب). پشتیبان
 تأییدشده: `_archive/ai-lang-app-2026-12-08.bundle` (۷۲ کامیت، ۱۵۸ فایل).
 
-**نقص تازه‌کشف‌شده (خارج از فازبندی، نیازمند تصمیم):** اکشن‌های ادمین
-`admin-user-detail`/`admin-gift`/`admin-revoke`/`admin-message-send` هنوز با
-`telegramId` کوئری می‌زنند در حالی که `0018` آن ستون را حذف کرده ⇒ خطا در زمان
-اجرا. اصلاح پیشنهادی: پارامتر `userId` (UUID، همان claim موجود در JWT).
+**بدهی تلگرام (حل شد):** تمام اکشنها و کوئریها به `userId` (UUID) مهاجرت
+کردند و `0020_drop_telegram_leftovers.sql` ستونها و policyهای باقیمانده را
+پاک کرد. باقیماندهٔ فاز ۰ فقط ثبت تصمیم پرداخت است که آن هم انجام شد.
+
+**وضعیت فاز ۱:** کد و مهاجرت آمادهاند (`0022_content_library.sql`)؛ واردکننده
+فقط معنیهایی را میپذیرد که ≥۵ جملهٔ متفاوت و غیرخالی دارند، بنابراین خروجی آن
+از قواعد `validateItemContent` تخطی نمیکند. سه تست قفلکننده مسیر بازبینی را
+پوشش میدهند. **پذیرش نهایی (۱۰۰ آیتم واقعی در DB) اجرا نشده** چون این محیط به دیتابیس Supabase دسترسی ندارد — اجرای `POST ?action=content-import` روی محیط
+واقعی لازم است. بازبین محتوا اپراتور کنسول ادمین است (تصمیم ۴ در §۶)، SLA هنوز
+تعیین نشده است. (اجرای import مستلزم اجرای مهاجرت ۰۰۲۲ روی دیتابیس واقعی است.)
+
+**وضعیت فاز ۳:** تمام شش درز S0..S5 در کد هست و پشت فلگ
+`curriculum_plan_nodes` (پیشفرض خاموش) قرار دارد. مسیر قطعی هیچ فراخوانی
+مدل ندارد و اسکلت/مونتاژ با تست قفل شدهاند. **پذیرش عملی روی دیتابیس واقعی
+اجرا نشده** (مهاجرت ۰۰۲۳ + وارد کردن محتوا + روشنکردن فلگ لازم است)؛ بنابراین
+فاز ۳ «کدآماده» است، نه «تأییدشده در پروداکشن». مسیر قدیمی دستنخورده باقی است
+و خاموشکردن فلگ هیچ چرخهای را نمیشکند.

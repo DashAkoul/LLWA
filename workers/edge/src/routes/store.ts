@@ -1,20 +1,22 @@
-import { purchasePlanSchema } from '@llwa/shared';
-import type { Plan } from '@llwa/shared';
+import { purchasePlanSchema, storePurchaseSchema } from '@llwa/shared';
 import type { RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { ContentRepository } from '../services/repository';
 import { SupabaseClient } from '../services/supabase';
+import {
+  isStoreBillingConfigured,
+  verifyStorePurchase,
+} from '../services/store-billing';
 
 /**
- * Store & payment.
+ * Store & payments.
  *
- * Phase 1 (locked decision): Telegram Stars ONLY.
- * ZarinPal + receipt bot are deferred; the seams are left in place
- * (payment_receipts table, PLAN_DEFINITIONS with priceIrr).
- *
- * Stars flow:
- *   create-invoice  → createInvoiceLink (XTR) → client opens link
- *   Telegram → bot webhook successful_payment → credit subscription
+ * Telegram Stars removed in 0018. The supported flow is in-app billing:
+ *   client buys SKU in Café Bazaar / Myket
+ *   → server receives purchase token at `confirm-store-purchase`
+ *   → server verifies token with the store
+ *   → server grants subscription (idempotent via `store_purchases`).
+ * No price or entitlement decision is ever accepted from the client.
  */
 
 function repo(env: RequestContext['env']): ContentRepository {
@@ -33,19 +35,20 @@ export async function handlePlans(
   const r = repo(env);
 
   const plans = await r.getPlans();
-  const bankInfo = await r.getSetting<Record<string, string>>('bank_info');
   const features = await r.getSetting<Record<string, boolean>>('features');
+  const billing = isStoreBillingConfigured(env);
 
   return jsonSuccess(
     {
       plans,
-      bankInfo: features?.adminBotReceipt ? bankInfo : null,
       paymentMethods: {
-        telegramStars: features?.telegramStars !== false,
+        bazaar: billing.bazaar,
+        myket: billing.myket,
         zarinpal: features?.zarinpal === true,
         adminReceipt: features?.adminBotReceipt === true,
+        telegramStars: false,
       },
-      starsOnly: features?.zarinpal !== true && features?.adminBotReceipt !== true,
+      starsOnly: false,
     },
     requestId,
     env
@@ -53,98 +56,132 @@ export async function handlePlans(
 }
 
 // ═════════════════════════════════════════════════════════════════════
-// POST /gate?action=create-invoice
-//
-// Creates a Telegram Stars invoice link. Amount is in Stars (XTR).
-// Discount is already folded into `finalPriceStars` by the repository.
+// POST /gate?action=create-invoice  (legacy — kept for a clear error)
 // ═════════════════════════════════════════════════════════════════════
 
 export async function handleCreateInvoice(
   request: Request,
   context: RequestContext
 ): Promise<Response> {
-  const { env, requestId, telegramId, userId } = context;
-
-  if (!telegramId || !userId) {
-    return jsonError('UNAUTHORIZED', 'No identity', requestId, env, 401);
-  }
-
+  const { env, requestId } = context;
   const body = await readJson(request);
   const parsed = purchasePlanSchema.safeParse(body);
   if (!parsed.success) {
     return jsonError('VALIDATION_ERROR', 'planId is required', requestId, env, 400);
   }
 
-  const r = repo(env);
-  const plans = await r.getPlans();
-  const plan = plans.find((p) => p.id === parsed.data.planId);
-
-  if (!plan) {
-    return jsonError('NOT_FOUND', `Unknown plan: ${parsed.data.planId}`, requestId, env, 404);
-  }
-
-  /**
-   * تخفیف با سکه: اگر کاربر بخواهد، از **همهٔ** سکه‌هایش برای تخفیف
-   * استفاده می‌شود (بعد از خرید موجودی صفر می‌شود).
-   */
-  const useCoins = (body as { useCoins?: unknown }).useCoins === true;
-
-  let starsAmount = plan.finalPriceStars;
-  let discountPercent = 0;
-  let discountIrr = 0;
-
-  if (useCoins) {
-    const user = await r.findUserById(userId);
-    const coins = user?.stars_balance ?? 0;
-
-    const economy = await r.getEconomySettings();
-    const rawCfg = (economy.coinDiscount ?? {}) as Partial<CoinDiscountConfig>;
-    const cfg: CoinDiscountConfig = {
-      coinsPerStep: Number(rawCfg.coinsPerStep) || DEFAULT_COIN_DISCOUNT.coinsPerStep,
-      percentPerStep: Number(rawCfg.percentPerStep) || DEFAULT_COIN_DISCOUNT.percentPerStep,
-    };
-
-    // قیمت پلن یک‌ماهه = مرجع تخفیف
-    const monthly = plans.find((pl) => pl.planType === '1_MONTH') ?? plan;
-    const monthlyFinalIrr = Math.round(
-      monthly.priceIrr * (1 - monthly.discountPercent / 100)
-    );
-    const planFinalIrr = Math.round(plan.priceIrr * (1 - plan.discountPercent / 100));
-
-    const d = coinDiscountFor(coins, planFinalIrr, monthlyFinalIrr, cfg);
-    discountPercent = d.percent;
-    discountIrr = d.irr;
-    starsAmount = Math.max(1, Math.ceil(plan.finalPriceStars * (1 - d.percent / 100)));
-  }
-
-  /**
-   * ⚠️ درگاه پرداخت هنوز متصل نشده است.
-   *
-   * قبلاً اینجا فاکتور Telegram Stars ساخته می‌شد. با منسوخ شدن مینی‌اپ
-   * آن مسیر حذف شد؛ تا اتصال درگاه ریالی (زرین‌پال / آی‌دی‌پی) این اکشن
-   * صریحاً «در دسترس نیست» برمی‌گرداند تا کلاینت پیام روشن نشان دهد و
-   * کاربر فکر نکند پرداخت انجام شده است.
-   */
   return jsonError(
     'PAYMENT_UNAVAILABLE',
-    'Payment gateway is not configured yet',
+    'Use in-app billing and confirm-store-purchase instead',
     requestId,
     env,
-    503,
+    410,
     'errors.payment_unavailable'
   );
 }
 
 // ═════════════════════════════════════════════════════════════════════
-// Telegram createInvoiceLink
+// POST /gate?action=confirm-store-purchase
+//
+// A purchase token never grants entitlement until the store verifies it.
+// ═════════════════════════════════════════════════════════════════════
+
+export async function handleConfirmStorePurchase(
+  request: Request,
+  context: RequestContext
+): Promise<Response> {
+  const { env, requestId, userId } = context;
+  if (!userId) {
+    return jsonError('UNAUTHORIZED', 'No identity', requestId, env, 401);
+  }
+
+  const parsed = storePurchaseSchema.safeParse(await readJson(request));
+  if (!parsed.success) {
+    return jsonError(
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message ?? 'Invalid purchase payload',
+      requestId,
+      env,
+      400
+    );
+  }
+  const input = parsed.data;
+
+  if (!isStoreBillingConfigured(env)[input.provider]) {
+    return jsonError(
+      'PAYMENT_UNAVAILABLE',
+      `${input.provider} billing is not configured`,
+      requestId,
+      env,
+      503,
+      'errors.payment_unavailable'
+    );
+  }
+
+  const verified = await verifyStorePurchase(env, input);
+  if (!verified) {
+    return jsonError(
+      'PAYMENT_VERIFICATION_FAILED',
+      'Store did not verify this purchase',
+      requestId,
+      env,
+      402
+    );
+  }
+
+  const r = repo(env);
+  const existing = await r.findStorePurchase(input.provider, input.purchaseToken);
+  if (existing) {
+    return jsonSuccess(
+      { alreadyGranted: true, subscriptionId: existing.subscription_id },
+      requestId,
+      env
+    );
+  }
+
+  const plan = await r.getPlanById(input.sku);
+  if (!plan) {
+    return jsonError('NOT_FOUND', `Unknown SKU: ${input.sku}`, requestId, env, 404);
+  }
+
+  const source = input.provider === 'bazaar' ? 'BAZAAR' : 'MYKET';
+  const subscription = await r.createSubscription({
+    userId,
+    planType: plan.plan_type,
+    source,
+    paymentRef: input.orderId ?? input.purchaseToken,
+  });
+
+  const record = await r.createStorePurchase({
+    userId,
+    provider: input.provider,
+    sku: input.sku,
+    purchaseToken: input.purchaseToken,
+    orderId: input.orderId,
+    subscriptionId: subscription.id,
+  });
+
+  if (!record) {
+    const duplicate = await r.findStorePurchase(input.provider, input.purchaseToken);
+    return jsonSuccess(
+      {
+        alreadyGranted: true,
+        subscriptionId: duplicate?.subscription_id ?? subscription.id,
+      },
+      requestId,
+      env
+    );
+  }
+
+  return jsonSuccess({ granted: true, subscription }, requestId, env);
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// Coin discount helpers (also used by `preview-discount` in learn.ts)
 // ═════════════════════════════════════════════════════════════════════
 
 /**
- * تخفیف بر اساس سکه — **نرخ تبدیل به کاربر نشان داده نمی‌شود**.
- *
- * قاعده: هر `coinsPerStep` سکه = `percentPerStep`٪ تخفیف روی پلن **یک‌ماهه**.
- * برای پلن‌های دیگر، همان «مبلغ تخفیف» محاسبه و به درصدِ همان پلن تبدیل
- * می‌شود؛ پس درصد در پلن‌های بلندتر کمتر می‌شود (چون قیمتشان بیشتر است).
+ * تخفیف بر اساس سکه — نرخ تبدیل به کاربر نشان داده نمیشود.
  */
 export interface CoinDiscountConfig {
   coinsPerStep: number;
@@ -156,7 +193,6 @@ export const DEFAULT_COIN_DISCOUNT: CoinDiscountConfig = {
   percentPerStep: 5,
 };
 
-/** حداکثر تخفیف مجاز (درصد) — جلوگیری از اشتراک رایگان */
 const MAX_COIN_DISCOUNT_PCT = 90;
 
 export function coinDiscountFor(
@@ -175,10 +211,4 @@ export function coinDiscountFor(
     Math.floor((moneyIrr / planFinalIrr) * 100)
   );
   return { percent, irr: Math.round((planFinalIrr * percent) / 100), steps };
-}
-
-export interface InvoiceResult {
-  ok: boolean;
-  invoiceLink?: string;
-  error?: string;
 }

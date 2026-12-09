@@ -21,6 +21,16 @@ export interface Env {
   ADMIN_EMAILS?: string;
 
   /**
+   * تأیید خرید دروناپ (فاز ۵). آدرس endpointای که purchase token را از
+   * سمت سرور با کافهبازار/مایکت چک میکند و `{ ok, sku }` برمیگرداند.
+   * بدون این مقادیر اکشن `confirm-store-purchase` 503 برمیگرداند.
+   */
+  BAZAAR_VERIFY_URL?: string;
+  BAZAAR_API_TOKEN?: string;
+  MYKET_VERIFY_URL?: string;
+  MYKET_API_TOKEN?: string;
+
+  /**
    * ⚠️ فقط برای MVP و تست. اگر `'true'` باشد، اکشن `auth-demo` فعال می‌شود
    * و بدون Google یک کاربر آزمایشی می‌سازد. **در production باید خاموش باشد.**
    */
@@ -140,17 +150,12 @@ export interface Env {
  *
  * ⚠️ این نام‌ها باید دقیقاً با آنچه `signJwt` می‌نویسد یکی باشد.
  * میدلور `middleware/auth.ts` مقادیر را مستقیم روی RequestContext
- * کپی می‌کند (`telegramId: claims.telegramId`)، پس هر اختلاف
+ * کپی می‌کند (`userId: claims.userId`)، پس هر اختلاف
  * snake_case/camelCase باعث undefined شدن هویت می‌شود.
  */
 export interface AuthClaims {
   /** لازم است تا با JwtPayload سازگار باشد */
   [key: string]: unknown;
-  /**
-   * شناسهٔ تلگرام — فقط برای کاربرانی که از ربات آمده‌اند.
-   * در اپ موبایل (ورود با گوگل) این فیلد وجود ندارد.
-   */
-  telegramId?: number;
   /** شناسهٔ گوگل (sub) — فقط برای ورود با گوگل */
   googleSub?: string;
   /** ایمیل — برای کاربران گوگل */
@@ -166,7 +171,6 @@ export interface RequestContext {
   env: Env;
   requestId: string;
   claims?: AuthClaims;
-  telegramId?: number;
   googleSub?: string;
   email?: string;
   userId?: string;

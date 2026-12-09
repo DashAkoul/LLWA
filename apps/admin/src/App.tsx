@@ -8,6 +8,7 @@ import Prompts from './pages/Prompts';
 import Flags from './pages/Flags';
 import Support from './pages/Support';
 import Messages from './pages/Messages';
+import Content from './pages/Content';
 
 /**
  * Admin console — کنسول وب مدیریت، جدا از اپ موبایل.
@@ -24,7 +25,8 @@ type SectionKey =
   | 'prompts'
   | 'flags'
   | 'support'
-  | 'messages';
+  | 'messages'
+  | 'content';
 
 interface Section {
   key: SectionKey;
@@ -42,6 +44,7 @@ const SECTIONS: Section[] = [
   { key: 'flags', label: 'قابلیت‌ها', icon: '🚩', render: () => <Flags /> },
   { key: 'support', label: 'پشتیبانی', icon: '💬', render: () => <Support /> },
   { key: 'messages', label: 'پیام همگانی', icon: '📨', render: () => <Messages /> },
+  { key: 'content', label: 'کتابخانهٔ محتوا', icon: '📚', render: () => <Content /> },
 ];
 
 export default function App() {

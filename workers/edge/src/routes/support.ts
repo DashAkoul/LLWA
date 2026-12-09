@@ -30,8 +30,7 @@ export async function handleSupportCreate(
   request: Request,
   context: RequestContext
 ): Promise<Response> {
-  const { env, requestId, userId, telegramId } = context;
-  // ⚠️ کاربران اپ موبایل telegramId ندارند — فقط userId لازم است.
+  const { env, requestId, userId } = context;
   if (!userId) {
     return jsonError('UNAUTHORIZED', 'No identity', requestId, env, 401);
   }
@@ -50,7 +49,6 @@ export async function handleSupportCreate(
   const r = repo(env);
   const ticket = await r.createSupportTicket({
     userId,
-    telegramId: telegramId ?? null,
     subject,
     category,
     body: message,

@@ -122,10 +122,10 @@ export const adminApi = {
   userDetail: (userId: string) =>
     callApi<Record<string, unknown>>('admin-user-detail', { query: { userId } }),
 
-  gift: (body: { userId?: string; telegramId?: number; planType: string; note?: string }) =>
+  gift: (body: { userId: string; planType: string; note?: string }) =>
     callApi<unknown>('admin-gift', { method: 'POST', body }),
 
-  revoke: (body: { userId?: string; telegramId?: number }) =>
+  revoke: (body: { userId: string }) =>
     callApi<unknown>('admin-revoke', { method: 'POST', body }),
 
   // ── پلن‌ها و قیمت‌گذاری ────────────────────────────────────────────
@@ -153,6 +153,23 @@ export const adminApi = {
   promptActivate: (body: { id: string }) =>
     callApi<{ ok: boolean }>('admin-prompt-activate', { method: 'POST', body }),
 
+  // ── کتابخانهٔ محتوا (فاز ۱) ──────────────────────────────────────
+  contentImport: (limit = 100) =>
+    callApi<{ imported: { items: number; variants: number } }>('content-import', {
+      method: 'POST',
+      body: { limit },
+    }),
+  contentItems: (limit = 100, offset = 0) =>
+    callApi<{ items: ContentItemRow[]; publishedVariants: number }>('content-items', {
+      query: { limit: String(limit), offset: String(offset) },
+    }),
+  contentVariants: (status?: string) =>
+    callApi<{ variants: ContentVariantRow[] }>('content-variants', {
+      query: status ? { status } : {},
+    }),
+  contentReview: (body: { variantId: string; decision: 'approved' | 'blocked'; note?: string }) =>
+    callApi<{ ok: boolean; from: string; to: string }>('content-review', { method: 'POST', body }),
+
   // ── فلگ‌های قابلیت ───────────────────────────────────────────────
   flags: () => callApi<{ flags: FlagRow[] }>('admin-flags'),
   flagSet: (body: { key: string; enabled: boolean; description?: string }) =>
@@ -178,6 +195,28 @@ export interface PromptRow {
   body: string;
   is_active: boolean;
   notes: string | null;
+  created_at: string;
+}
+
+export interface ContentItemRow {
+  id: string;
+  stable_code: string;
+  type: string;
+  language: string;
+  cefr: string | null;
+  frequency_rank: number | null;
+  tags: string[];
+  created_at: string;
+}
+
+export interface ContentVariantRow {
+  id: string;
+  item_id: string;
+  version: number;
+  status: string;
+  payload: Record<string, unknown>;
+  fingerprint: string;
+  reviewed_at: string | null;
   created_at: string;
 }
 

@@ -33,6 +33,11 @@ import type {
   ApplicationQuestion,
   LearningMap,
 } from '@llwa/shared';
+import {
+  parseExitCriteria,
+  validateLearningMap,
+  type ItemStateView,
+} from '@llwa/shared/curriculum';
 import type { RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { errorTypeFor, skillFor } from '../services/error-taxonomy';
@@ -65,6 +70,20 @@ import { QStashClient } from '../services/qstash';
 import type { AiEngine } from '../services/ai-engine';
 import { hasMediaStorage } from '../services/media';
 import { toUserProfile } from '../services/repository';
+import { isFlagEnabled } from '../services/prompt-registry';
+import {
+  buildSkeleton,
+  decideCycleClosure,
+  ensureActiveStep,
+  ensureCycleNode,
+  ensurePlan,
+  parseSkeleton,
+  type CycleSkeleton,
+} from '../services/plan-graph';
+import { assembleLessonFromLibrary } from '../services/lesson-assembly';
+
+/** فلگ سمت سرور — پیشفرض خاموش؛ خاموش یعنی مسیر قدیمی دستنخورده. */
+const CURRICULUM_FLAG = 'curriculum_plan_nodes';
 
 /**
  * Lesson flow:
@@ -92,20 +111,18 @@ interface ResolvedUser {
 /**
  * یافتن کاربر از هویت نشست.
  *
- * ⚠️ هویت اصلی `userId` است. telegramId فقط برای کاربران قدیمی ربات
  * باقی مانده؛ برای هر کاربری که با گوگل/دمو وارد شده، null است.
  */
 async function resolveUserByIdentity(r: ContentRepository, context: RequestContext) {
-  return context.userId
-    ? r.findUserById(context.userId)
-    : r.findUserByTelegramId(context.telegramId!);
+  if (!context.userId) return null;
+  return r.findUserById(context.userId);
 }
 
 async function requireUser(
   context: RequestContext
 ): Promise<ResolvedUser | { error: string }> {
-  const { env, telegramId } = context;
-  if (!telegramId) return { error: 'no identity' };
+  const { env, userId } = context;
+  if (!userId) return { error: 'no identity' };
 
   const r = repo(env);
   const user = await resolveUserByIdentity(r, context);
@@ -862,8 +879,22 @@ export async function handleCompleteLesson(
     }
   }
 
+  // ── 5.5 فاز ۳: بستن چرخه فقط با روز ۶ و ۷ (C9) ───────────────────
+  // فقط وقتی فلگ روشن و چرخه وصل به گره است اثری دارد.
+  let curriculumBlocked: string | null = null;
+  if (allDone) {
+    try {
+      const closure = await runCurriculumClosure(env, r, user.id, lesson.cycle_id, lessons);
+      if (!closure.closed && closure.reason) curriculumBlocked = closure.reason;
+    } catch (err) {
+      console.warn(
+        `[curriculum] closure skipped: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+
   let nextCycleTriggered = false;
-  let generationDeferred: string | null = null;
+  let generationDeferred: string | null = curriculumBlocked;
 
   const cycle = await r.getCycleById(lesson.cycle_id);
   const generating = await r.getGeneratingCycle(user.id);
@@ -885,7 +916,7 @@ export async function handleCompleteLesson(
     hasGeneratingCycle: Boolean(generating),
   });
 
-  if (allDone && decision.shouldGenerate && cycle) {
+  if (allDone && !curriculumBlocked && decision.shouldGenerate && cycle) {
     const nextNumber = cycle.cycle_number + 1;
     await r.createGeneratingCycle(user.id, nextNumber);
 
@@ -1752,16 +1783,11 @@ export async function handlePreviewDiscount(
   return jsonSuccess(
     {
       percent: d.percent,
-      irr: d.irr,
-      finalStars: Math.max(
-        1,
-        Math.ceil(
-          Number((plan as unknown as { price_stars?: number; finalPriceStars?: number }).price_stars ??
-            (plan as unknown as { finalPriceStars?: number }).finalPriceStars ?? 0) *
-            (1 - pl.disc / 100) *
-            (1 - d.percent / 100)
-        )
-      ),
+      finalIrr: d.irr,
+      originalPriceIrr: pl.irr,
+      coinDiscountPercent: d.percent,
+      coinsUsed: user.stars_balance ?? 0,
+      coinsBalance: user.stars_balance ?? 0,
     },
     requestId,
     env
@@ -2127,6 +2153,258 @@ async function checkTokenBudget(
   };
 }
 
+/**
+ * فاز ۳ — تولید چرخه از روی گرهٔ برنامه و کتابخانهٔ محتوا.
+ *
+ * ⚠️ در این مسیر **هیچ فراخوانی AI وجود ندارد**: اسکلت قطعی است و محتوا
+ * فقط از نسخهٔ `published` کتابخانه مونتاژ میشود. اگر محتوای کافی نباشد،
+ * چرخه FAILED میشود و هیچ درس ناقصی منتشر نمیشود.
+ */
+async function runCurriculumCycleGeneration(
+  env: RequestContext['env'],
+  r: ContentRepository,
+  user: UserRow,
+  generating: Awaited<ReturnType<ContentRepository['getGeneratingCycle']>>
+): Promise<{ ok: boolean; error?: string }> {
+  if (!generating) return { ok: false, error: 'no GENERATING cycle' };
+
+  const map = await ensureLearningMap(r, user, env);
+  const roadmap = await r.getCurrentRoadmap(user.id);
+  const step = roadmap ? await ensureActiveStep(r, roadmap.id) : null;
+  if (!step) return { ok: false, error: 'no active curriculum step' };
+
+  const consecutive = await r.countConsecutiveRemediations(user.id, generating.cycle_number);
+  const kind = consecutive > 0 ? 'remediation' : 'base';
+  const node = await ensureCycleNode(r, step, { kind });
+
+  const existing = await r.getCycleByPlanNode(node.id);
+  if (existing && existing.id !== generating.id) {
+    // ایندکس یکتا اجازهٔ دو چرخه نمیدهد؛ چرخهٔ تکراری را بیصدا failed کن.
+    await r.failCycle(generating.id);
+    return { ok: true };
+  }
+
+  let skeleton: CycleSkeleton | null = null;
+  if (!existing) {
+    const criteria = parseExitCriteria(node.exit_criteria);
+    if (!criteria) {
+      return { ok: false, error: 'cycle node has no evaluable exit criteria' };
+    }
+
+    const lexical = await r.getLexicalItems(user.id, user.target_language);
+    const now = new Date();
+    const itemStates: Record<string, ItemStateView> = {};
+    const due = lexical
+      .filter((l) => l.next_review_at && new Date(l.next_review_at) <= now)
+      .map((l) => ({
+        itemId: l.term,
+        dueAt: new Date(l.next_review_at!),
+        now,
+      }));
+
+    // ⚠️ جدول لکسیکن «روز موفقیت» ذخیره نمیکند، پس تثبیت را محافظهکارانه
+    // میگیریم: فقط آیتمهایی که صریحاً mastered هستند وارد حالت تثبیتشده.
+    for (const l of lexical) {
+      if (!l.mastered) continue;
+      itemStates[l.term] = {
+        itemId: l.term,
+        box: l.box,
+        productionSuccesses: l.success_count,
+        successDays: [],
+      };
+    }
+
+    const codes = criteria.kind === 'items' ? criteria.items : [];
+    const itemMeta = await r.getContentItemMeta(codes);
+    const prefs = await r.getUserPrefs(user.id).catch(() => null);
+    skeleton = buildSkeleton({
+      criteria,
+      itemStates,
+      itemMeta,
+      due,
+      dailyMinutes: prefs?.dailyMinutes ?? 15,
+      remediation:
+        kind === 'remediation'
+          ? {
+              failedItems: lexical
+                .filter((l) => l.box <= 2)
+                .map((l) => ({
+                  itemId: `en:${l.term}:1:1`,
+                  severity: l.fail_count,
+                })),
+            }
+          : undefined,
+    });
+
+    if (skeleton.itemOrder.length === 0) {
+      return { ok: false, error: 'curriculum skeleton is empty; refusing to publish a partial cycle' };
+    }
+
+    await r.linkCycleToNode({
+      cycleId: generating.id,
+      nodeId: node.id,
+      kind,
+      skeleton: skeleton as unknown as Record<string, unknown>,
+    });
+  } else {
+    skeleton = parseSkeleton(existing.skeleton);
+    if (!skeleton) return { ok: false, error: 'stored curriculum skeleton is unreadable' };
+  }
+
+  const cycleId = existing?.id ?? generating.id;
+  const codes = [
+    ...new Set([
+      ...skeleton.itemOrder,
+      ...skeleton.days.flatMap((d) => d.itemCodes),
+      ...skeleton.days.flatMap((d) => d.reviewCodes),
+    ]),
+  ];
+  const variants = await r.getPublishedVariantsForItems(codes, user.target_language);
+  const titleUi = skeleton.days[0]?.transferPrompt ? 'چرخهٔ انتقال' : 'چرخهٔ یادگیری';
+  const outline: CycleOutline = {
+    title: `Curriculum cycle ${generating.cycle_number}`,
+    titleUi,
+    focusSummary: `${kind} · ${step.id}`,
+    days: skeleton.days.map((d) => ({
+      dayNumber: d.dayNumber,
+      title: `Day ${d.dayNumber}`,
+      titleUi: `روز ${d.dayNumber}`,
+      kind: d.kind,
+      objective: dayProfile(d.dayNumber).objective,
+      objectiveFa: dayProfile(d.dayNumber).objectiveFa,
+    })),
+  };
+
+  const input =
+    (await buildGenerationInput(r, user, generating.cycle_number).catch(() => null)) ??
+    ({
+      user: {
+        id: user.id,
+        skillLevel: user.skill_level as never,
+        learningGoal: user.learning_goal,
+        uiLanguage: (user.ui_language ?? 'fa') as never,
+        targetLanguage: (user.target_language ?? 'en') as never,
+        dailyMinutes: 15,
+        stage: null,
+      },
+      cycleNumber: generating.cycle_number,
+      delta: {
+        accuracyPct: 0,
+        averageResponseMs: 0,
+        maxPauseMs: 0,
+        totalAnswers: 0,
+        weakTerms: [],
+        masteredTerms: [],
+        strongestAreas: [],
+        weakestAreas: [],
+        paceAnswersPerMinute: 0,
+        hiddenAssessmentScore: null,
+      },
+      previousCycleSummary: null,
+    } satisfies CycleGenerationInput);
+
+  await r.persistCycleOutline(cycleId, outline, {
+    model: 'curriculum:deterministic',
+    ms: 0,
+    input,
+  });
+
+  for (const day of skeleton.days) {
+    const lesson = assembleLessonFromLibrary(day, variants, outline.titleUi);
+    if (!lesson) {
+      return {
+        ok: false,
+        error: `no published content for day ${day.dayNumber}; cycle left incomplete`,
+      };
+    }
+    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson), 'AVAILABLE');
+  }
+
+  await r.activateCycle(cycleId);
+  return { ok: true };
+}
+
+/**
+ * S5 — بستن چرخه و تصمیم قطعی بعدی.
+ *
+ * ⚠️ فقط وقتی اجرا میشود که فلگ روشن و چرخه به گرهٔ برنامه وصل باشد.
+ * تصمیم «remediation» معیار گام را عوض نمیکند — فقط یک گرهٔ چرخهٔ جدید
+ * با فرمت متفاوت میسازد (C7).
+ */
+async function runCurriculumClosure(
+  env: RequestContext['env'],
+  r: ContentRepository,
+  userId: string,
+  cycleId: string,
+  lessons: Awaited<ReturnType<ContentRepository['getLessonsForCycle']>>
+): Promise<{ closed: boolean; nextAction?: string; reason?: string }> {
+  if (!(await isFlagEnabled(env, CURRICULUM_FLAG))) return { closed: false };
+
+  const cycle = await r.getCycleById(cycleId);
+  if (!cycle?.plan_node_id) return { closed: false };
+  const node = await r.getPlanNode(cycle.plan_node_id);
+  if (!node) return { closed: false };
+
+  const day6Completed = lessons.some((l) => l.day_number === 6 && l.is_completed);
+  const day7Completed = lessons.some((l) => l.day_number === 7 && l.is_completed);
+
+  const telemetry = await r.getTelemetryForCycle(cycleId);
+  const answers = telemetry.filter((t) => t.event_type === 'ANSWER');
+  const accuracyPct = answers.length
+    ? (100 * answers.filter((a) => a.is_correct).length) / answers.length
+    : 0;
+  const criteria = parseExitCriteria(node.exit_criteria);
+  const threshold = criteria?.kind === 'items' ? criteria.masteryThreshold * 100 : 75;
+  const cyclePassed = answers.length >= MIN_EVIDENCE_ANSWERS && accuracyPct >= threshold;
+
+  const roadmap = await r.getCurrentRoadmap(userId);
+  const cyclesInStep = (await r.getPlanNodes(node.roadmap_id, 'cycle')).filter(
+    (n) => n.parent_id === node.parent_id
+  ).length;
+  const stepComplete =
+    criteria?.kind === 'metrics'
+      ? accuracyPct >= criteria.minAccuracy
+      : cyclePassed;
+  const decision = decideCycleClosure({
+    day6Completed,
+    day7Completed,
+    cyclePassed,
+    stepComplete,
+    consecutiveRemediations: await r.countConsecutiveRemediations(userId, cycle.cycle_number),
+    cyclesUsed: cyclesInStep,
+    estimateCyclesMin: Number(roadmap?.estimate?.['cyclesMin'] ?? 1),
+  });
+
+  if (!decision.ok) {
+    return { closed: false, reason: decision.reason };
+  }
+
+  if (decision.next === 'remediation') {
+    const step = node.parent_id ? await r.getPlanNode(node.parent_id) : null;
+    if (step) {
+      await ensureCycleNode(r, step, { kind: 'remediation' }).catch((err) => {
+        console.warn(
+          `[curriculum] remediation node failed: ${err instanceof Error ? err.message : String(err)}`
+        );
+      });
+      await r.insertAmendment({
+        roadmapId: node.roadmap_id,
+        nodeId: step.id,
+        type: 'remediation',
+        reason: `cycle ${cycle.cycle_number} did not reach the exit criterion`,
+        before: { kind: 'base', accuracyPct },
+        after: { kind: 'remediation', accuracyPct },
+        actor: userId,
+      }).catch(() => undefined);
+    }
+  } else if (decision.next === 'step_complete' && node.parent_id) {
+    await r.updatePlanNodeStatus(node.parent_id, 'completed');
+  }
+
+  await r.updatePlanNodeStatus(node.id, 'completed');
+  return { closed: true, nextAction: decision.next };
+}
+
 export async function runCycleGeneration(
   env: RequestContext['env'],
   userId: string,
@@ -2141,6 +2419,19 @@ export async function runCycleGeneration(
   const generating = await r.getGeneratingCycle(userId);
   if (!generating || generating.cycle_number !== cycleNumber) {
     return { ok: false, error: 'no matching GENERATING cycle' };
+  }
+
+  /**
+   * ⚠️ dual-read: انتخاب در **یک نقطه** انجام میشود. وقتی فلگ روشن است،
+   * هیچ مسیر AI برای همین چرخه اجرا نمیشود (حتی بهعنوان fallback) — وگرنه
+   * دو منبع حقیقت برای یک چرخه میساختیم.
+   */
+  if (await isFlagEnabled(env, CURRICULUM_FLAG)) {
+    const curriculum = await runCurriculumCycleGeneration(env, r, user, generating);
+    if (!curriculum.ok) {
+      await markCycleFailed(r, generating.id, curriculum.error ?? 'curriculum generation failed');
+    }
+    return curriculum;
   }
 
   // ── Build the failover chain from the admin-managed provider pool ──
@@ -2839,6 +3130,7 @@ async function ensureLearningMap(
     targetLanguage: user.target_language ?? 'en',
     uiLanguage: user.ui_language ?? 'fa',
   });
+  const curriculumMode = env ? await isFlagEnabled(env, CURRICULUM_FLAG) : false;
 
   /**
    * فراخوانی #۲ — «هدف → گام‌ها».
@@ -2850,7 +3142,8 @@ async function ensureLearningMap(
    * ⚠️ فقط یک بار در عمر کاربر اجرا می‌شود (وقتی نقشه وجود ندارد)، پس
    * هزینهٔ آن یک‌بار است — نه در هر ورود.
    */
-  if (env) {
+  // ⚠️ وقتی مسیر برنامه فعال است، نقشه نباید توسط مدل تغییر کند (S0).
+  if (env && !curriculumMode) {
     try {
       const engine = await textEngine(env, r);
       if (engine) {
@@ -2882,7 +3175,28 @@ async function ensureLearningMap(
     }
   }
 
+  // ⚠️ نقشهٔ نامعتبر هرگز ذخیره نمیشود (پذیرش ۱ فاز ۳). در صورت رد،
+  // نسخهٔ قطعی `buildLearningMap` مبنا میماند — کاربر بدون نقشه نمیماند.
+  const issues = validateLearningMap(map);
+  if (issues.length > 0) {
+    console.warn(`[map] validation rejected AI stages: ${issues.map((i) => i.code).join(',')}`);
+    map = buildLearningMap({
+      id: `map-${user.id.slice(0, 8)}`,
+      goal: user.learning_goal,
+      targetLanguage: user.target_language ?? 'en',
+      uiLanguage: user.ui_language ?? 'fa',
+    });
+  }
+
   await r.saveLearningMap(user.id, map);
+
+  if (curriculumMode) {
+    // S0 — ایجاد roadmaps/plan_nodes اتفاقاً یکبار است (ایندکس یکتا).
+    await ensurePlan(r, user.id, map).catch((err) => {
+      console.warn(`[curriculum] ensurePlan skipped: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
+
   return map;
 }
 

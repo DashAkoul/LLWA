@@ -431,7 +431,7 @@ export default {
       title: 'Admin panel',
       users: 'Users',
       search: 'Search users…',
-      telegramId: 'Telegram ID',
+      userId: 'User ID (UUID)',
       displayName: 'Name',
       plan: 'Plan',
       daysLeft: 'Days left',
@@ -457,7 +457,7 @@ export default {
       rolesHint:
         'Define scoped roles — each only reaches its own area: Support (tickets), Marketing (stats & broadcast), Finance (plans & payments).',
       addAdmin: 'Add an admin',
-      telegramIdPlaceholder: 'User numeric Telegram ID',
+      userIdPlaceholder: 'User UUID',
       superOnly: 'Main admin only',
       noAdmins: 'No admins yet',
       envAdmin: 'Main admin',
@@ -767,7 +767,8 @@ export default {
         withCoins: "Coin discount",
         coinHint: "Your coins are applied automatically",
         noPlans: "No plans to show",
-        paymentSoon: "Payment gateway is being set up"
+        paymentSoon: "Payment gateway is being set up",
+        inAppBillingHint: "In-app purchase is available in the Café Bazaar / Myket build"
       },
       support: {
         title: "Support",

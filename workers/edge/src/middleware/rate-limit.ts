@@ -39,7 +39,7 @@ export async function enforceRateLimit(
   const perDay = numberEnv(env.RATE_LIMIT_PER_DAY, 2000);
 
   const ip = getClientIp(request);
-  const userId = context.telegramId ? String(context.telegramId) : null;
+  const userId = context.userId ?? null;
 
   const minuteKey = `rl:min:${ip}`;
   const dayKey = userId ? `rl:day:${userId}` : `rl:day:ip:${ip}`;

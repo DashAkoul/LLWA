@@ -43,7 +43,6 @@ import type { Env } from '../types';
 export interface UserRow {
   id: string;
   /** ⚠️ برای کاربران اپ موبایل (ورود با گوگل) `null` است */
-  telegram_id: number | null;
   /** شناسهٔ گوگل (sub) — یکتا */
   google_sub?: string | null;
   email?: string | null;
@@ -76,7 +75,6 @@ interface SubscriptionRow {
   source: SubscriptionSource;
   starts_at: string;
   expires_at: string;
-  price_stars: number | null;
 }
 
 interface CycleRow {
@@ -90,6 +88,10 @@ interface CycleRow {
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
+  /** فاز ۳ — مهاجرت 0023 */
+  plan_node_id?: string | null;
+  kind?: 'base' | 'remediation';
+  skeleton?: unknown;
 }
 
 interface LessonRow {
@@ -112,6 +114,39 @@ interface LessonRow {
   completed_at: string | null;
 }
 
+/** متادیتای قطعی یک آیتم کتابخانه — بدون محتوا و بدون شناسهٔ کاربر */
+export interface ItemMetaShape {
+  frequencyRank: number | null;
+  prerequisites: string[];
+}
+
+/** گرهٔ برنامه (0019) — فقط متادیتا؛ محتوا هرگز اینجا ذخیره نمیشود */
+export interface PlanNodeRow {
+  id: string;
+  roadmap_id: string;
+  parent_id: string | null;
+  level: 'station' | 'step' | 'cycle';
+  ordinal: number;
+  status: 'planned' | 'active' | 'completed' | 'remediation' | 'skipped';
+  exit_criteria: Record<string, unknown>;
+  est_lessons: { min: number; max: number };
+  generated_by?: Record<string, unknown> | null;
+  validation_report?: Record<string, unknown> | null;
+  version: number;
+  created_at: string;
+}
+
+export interface RoadmapRow {
+  id: string;
+  user_id: string;
+  version: number;
+  status: 'draft' | 'locked' | 'superseded';
+  endpoint: Record<string, unknown>;
+  estimate: Record<string, unknown>;
+  locked_at: string | null;
+  created_at: string;
+}
+
 interface PlanRow {
   id: string;
   plan_type: PlanType;
@@ -119,7 +154,6 @@ interface PlanRow {
   title_en: string;
   duration_days: number;
   price_irr: string | number;
-  price_stars: number;
   discount_percent: number;
   badge: string | null;
   is_active: boolean;
@@ -134,7 +168,6 @@ export interface PlanUpsertInput {
   titleEn: string;
   durationDays: number;
   priceIrr: number;
-  priceStars: number;
   discountPercent: number;
   badge?: string | null;
   isActive?: boolean;
@@ -165,20 +198,6 @@ export class ContentRepository {
   ) {}
 
   // ── USERS ─────────────────────────────────────────────────────────
-
-  async findUserByTelegramId(telegramId: number): Promise<UserRow | null> {
-    try {
-      const row = await this.db.select<UserRow>(
-        'users',
-        { telegram_id: `eq.${telegramId}`, select: '*' },
-        { single: true }
-      );
-      return (row as UserRow | null) ?? null;
-    } catch (err) {
-      if (err instanceof SupabaseError && err.isNotFound) return null;
-      throw err;
-    }
-  }
 
   /** خواندن کاربر با UUID داخلی — هویت اصلی در اپ موبایل */
   async findUserByGoogleSub(sub: string): Promise<UserRow | null> {
@@ -282,52 +301,6 @@ export class ContentRepository {
     }
   }
 
-  async upsertUser(input: {
-    telegramId: number;
-    firstName: string;
-    lastName?: string;
-    username?: string;
-    photoUrl?: string;
-    uiLanguage: string;
-    languageSource: 'TELEGRAM' | 'MANUAL';
-  }): Promise<UserRow> {
-    // اول تلاش برای خواندن — تا بتوانیم فقط فیلدهای لازم را آپدیت کنیم
-    const existing = await this.findUserByTelegramId(input.telegramId);
-
-    if (existing) {
-      const patch: Record<string, unknown> = {
-        first_name: input.firstName,
-        last_name: input.lastName ?? null,
-        username: input.username ?? null,
-        photo_url: input.photoUrl ?? null,
-      };
-      // زبان را فقط اگر کاربر دستی انتخاب نکرده باشد از تلگرام می‌گیریم
-      if (existing.language_source === 'TELEGRAM') {
-        patch.ui_language = input.uiLanguage;
-      }
-      return (await this.db.update<UserRow>(
-        'users',
-        { id: existing.id },
-        patch,
-        { single: true }
-      ))!;
-    }
-
-    const created = await this.db.insert<UserRow>('users', {
-      telegram_id: input.telegramId,
-      first_name: input.firstName,
-      last_name: input.lastName ?? null,
-      username: input.username ?? null,
-      photo_url: input.photoUrl ?? null,
-      ui_language: input.uiLanguage,
-      language_source: input.languageSource,
-      skill_level: 'ZERO',
-      onboarding_done: false,
-    });
-
-    return created as UserRow;
-  }
-
   async updateUser(
     userId: string,
     patch: Record<string, unknown>
@@ -371,7 +344,6 @@ export class ContentRepository {
     expiresAt?: Date;
     grantedBy?: string | null;
     grantNote?: string | null;
-    priceStars?: number | null;
     paymentRef?: string | null;
     /** اگر true باشد، به انتهای اشتراک فعال فعلی اضافه می‌شود */
     extend?: boolean;
@@ -399,7 +371,6 @@ export class ContentRepository {
       expires_at: expiresAt.toISOString(),
       granted_by: input.grantedBy ?? null,
       grant_note: input.grantNote ?? null,
-      price_stars: input.priceStars ?? null,
       payment_ref: input.paymentRef ?? null,
     });
 
@@ -561,7 +532,6 @@ export class ContentRepository {
   ): Promise<
     {
       id: string;
-      telegram_id: number;
       first_name: string | null;
       ui_language: string | null;
       timezone: string | null;
@@ -570,12 +540,11 @@ export class ContentRepository {
     try {
       const rows = await this.db.select<{
         id: string;
-        telegram_id: number;
         first_name: string | null;
         ui_language: string | null;
         timezone: string | null;
       }>('users', {
-        select: 'id,telegram_id,first_name,ui_language,timezone',
+        select: 'id,first_name,ui_language,timezone',
         is_blocked: 'eq.false',
         order: 'created_at.desc',
         limit: String(limit),
@@ -1487,7 +1456,6 @@ export class ContentRepository {
       title_en: input.titleEn,
       duration_days: input.durationDays,
       price_irr: input.priceIrr,
-      price_stars: input.priceStars,
       discount_percent: input.discountPercent,
       badge: input.badge ?? null,
       is_active: input.isActive ?? true,
@@ -1505,7 +1473,6 @@ export class ContentRepository {
       title_en: input.titleEn,
       duration_days: input.durationDays,
       price_irr: input.priceIrr,
-      price_stars: input.priceStars,
       discount_percent: input.discountPercent,
       badge: input.badge ?? null,
     };
@@ -1535,43 +1502,52 @@ export class ContentRepository {
     }
   }
 
-  // ── STAR TRANSACTIONS ────────────────────────────────────────────
+  // ── STORE PURCHASES (kafebazaar / myket) ────────────────────────
 
-  async recordStarPayment(input: {
-    userId: string;
-    subscriptionId: string;
-    telegramChargeId: string;
-    providerChargeId?: string;
-    amountStars: number;
-    planType: PlanType;
-    rawPayload: unknown;
-  }): Promise<boolean> {
+  async findStorePurchase(
+    provider: 'bazaar' | 'myket',
+    purchaseToken: string
+  ): Promise<{ id: string; subscription_id: string | null } | null> {
     try {
-      await this.db.insert('star_transactions', {
-        user_id: input.userId,
-        subscription_id: input.subscriptionId,
-        telegram_charge_id: input.telegramChargeId,
-        provider_charge_id: input.providerChargeId ?? null,
-        amount_stars: input.amountStars,
-        plan_type: input.planType,
-        currency: 'XTR',
-        raw_payload: input.rawPayload as Record<string, unknown>,
-      });
-      return true;
+      const rows = await this.db.select<{ id: string; subscription_id: string | null }>(
+        'store_purchases',
+        {
+          provider: `eq.${provider}`,
+          purchase_token: `eq.${purchaseToken}`,
+          select: 'id,subscription_id',
+          limit: '1',
+        }
+      );
+      return (asRows(rows)[0] as { id: string; subscription_id: string | null }) ?? null;
     } catch (err) {
-      // 23505 = unique violation → پرداخت تکراری (idempotent)
-      if (err instanceof SupabaseError && err.isConflict) return false;
+      if (err instanceof SupabaseError && err.status === 404) return null;
       throw err;
     }
   }
 
-  async findStarTransactionByChargeId(chargeId: string): Promise<{ id: string } | null> {
-    const rows = await this.db.select<{ id: string }>('star_transactions', {
-      telegram_charge_id: `eq.${chargeId}`,
-      select: 'id',
-      limit: '1',
-    });
-    return (rows as { id: string }[])[0] ?? null;
+  async createStorePurchase(input: {
+    userId: string;
+    provider: 'bazaar' | 'myket';
+    sku: string;
+    purchaseToken: string;
+    orderId?: string;
+    subscriptionId: string;
+  }): Promise<{ id: string } | null> {
+    try {
+      const row = await this.db.insert<{ id: string }>('store_purchases', {
+        user_id: input.userId,
+        provider: input.provider,
+        sku: input.sku,
+        purchase_token: input.purchaseToken,
+        order_id: input.orderId ?? null,
+        subscription_id: input.subscriptionId,
+      });
+      const created = Array.isArray(row) ? row[0] : row;
+      return created as { id: string };
+    } catch (err) {
+      if (err instanceof SupabaseError && err.isConflict) return null;
+      throw err;
+    }
   }
 
   // ── ADMIN ────────────────────────────────────────────────────────
@@ -1581,15 +1557,11 @@ export class ContentRepository {
       order: 'created_at.desc',
       limit: String(limit),
       offset: String(offset),
-      select: 'id,telegram_id,first_name,last_name,username,ui_language,skill_level,streak_count,created_at',
+      select: 'id,email,first_name,last_name,username,ui_language,skill_level,streak_count,created_at',
     };
     if (search) {
       const term = search.replace(/[%,]/g, '');
-      if (/^\d+$/.test(term)) {
-        query.telegram_id = `eq.${term}`;
-      } else {
-        query.or = `(username.ilike.*${term}*,first_name.ilike.*${term}*)`;
-      }
+      query.or = `(email.ilike.*${term}*,username.ilike.*${term}*,first_name.ilike.*${term}*)`;
     }
 
     const rows = await this.db.select<UserRow>('users', query);
@@ -1601,7 +1573,7 @@ export class ContentRepository {
         const cycle = await this.getActiveCycle(u.id);
         return {
           id: u.id,
-          telegramId: u.telegram_id,
+          email: u.email,
           displayName: [u.first_name, u.last_name].filter(Boolean).join(' ') || '—',
           username: u.username,
           uiLanguage: u.ui_language ?? 'fa',
@@ -1869,15 +1841,12 @@ export class ContentRepository {
 
   async createSupportTicket(input: {
     userId: string;
-    /** فقط برای کاربران قدیمی ربات — در اپ موبایل null است */
-    telegramId: number | null;
     subject: string;
     category: string;
     body: string;
   }): Promise<Record<string, unknown>> {
     const ticket = await this.db.insert<Record<string, unknown>>('support_tickets', {
       user_id: input.userId,
-      telegram_id: input.telegramId,
       subject: input.subject,
       category: input.category,
       status: 'OPEN',
@@ -2115,7 +2084,7 @@ export class ContentRepository {
     try {
       const rows = await this.db.select<Record<string, unknown>>('users', {
         select:
-          'id,telegram_id,first_name,last_name,username,admin_role,admin_title,ui_language,created_at',
+          'id,email,first_name,last_name,username,admin_role,admin_title,ui_language,created_at',
         admin_role: 'not.is.null',
         order: 'created_at.desc',
         limit: '100',
@@ -2126,7 +2095,7 @@ export class ContentRepository {
       try {
         const rows = await this.db.select<Record<string, unknown>>('users', {
           select:
-            'id,telegram_id,first_name,last_name,username,admin_role,ui_language,created_at',
+            'id,email,first_name,last_name,username,admin_role,ui_language,created_at',
           admin_role: 'not.is.null',
           order: 'created_at.desc',
           limit: '100',
@@ -2139,23 +2108,22 @@ export class ContentRepository {
   }
 
   /** اطلاعات چند کاربر با آیدی تلگرام (برای نمایش ادمین‌های env) */
-  async findUsersByTelegramIds(ids: number[]): Promise<Record<string, unknown>[]> {
-    if (ids.length === 0) return [];
+  async findUsersByEmails(emails: string[]): Promise<Record<string, unknown>[]> {
+    if (emails.length === 0) return [];
+    const clean = emails.map((e) => e.replace(/[%,]/g, '').toLowerCase());
     try {
       const rows = await this.db.select<Record<string, unknown>>('users', {
-        select:
-          'id,telegram_id,first_name,last_name,username,admin_role,admin_title,ui_language,created_at',
-        telegram_id: `in.(${ids.join(',')})`,
-        limit: String(ids.length),
+        select: 'id,email,first_name,last_name,username,admin_role,admin_title,ui_language,created_at',
+        or: `email.in.(${clean.join(',')})`,
+        limit: String(clean.length),
       });
       return asRows(rows);
     } catch {
       try {
         const rows = await this.db.select<Record<string, unknown>>('users', {
-          select:
-            'id,telegram_id,first_name,last_name,username,admin_role,ui_language,created_at',
-          telegram_id: `in.(${ids.join(',')})`,
-          limit: String(ids.length),
+          select: 'id,email,first_name,last_name,username,admin_role,ui_language,created_at',
+          or: `email.in.(${clean.join(',')})`,
+          limit: String(clean.length),
         });
         return asRows(rows);
       } catch {
@@ -2163,20 +2131,15 @@ export class ContentRepository {
       }
     }
   }
-
-  /**
-   * تعیین نقش (و لقب) ادمین برای یک کاربر (role = null → حذف نقش).
-   * اگر کاربر در دیتابیس نباشد `false` برمی‌گرداند تا UI پیام روشن بدهد.
-   */
-  async setAdminRole(
-    telegramId: number,
+  async setAdminRoleById(
+    userId: string,
     role: string | null,
     title?: string | null
   ): Promise<boolean> {
     const found = asRows(
       await this.db.select<{ id: string }>('users', {
         select: 'id',
-        telegram_id: `eq.${telegramId}`,
+        id: `eq.${userId}`,
         limit: '1',
       })
     );
@@ -2186,39 +2149,22 @@ export class ContentRepository {
     if (title !== undefined) patch.admin_title = title;
 
     try {
-      await this.db.update('users', { telegram_id: `eq.${telegramId}` }, patch);
+      await this.db.update('users', { id: `eq.${userId}` }, patch);
     } catch {
-      // اگر ستون admin_title وجود ندارد (مهاجرت 0009) بدون آن ذخیره کن
       delete patch.admin_title;
-      await this.db.update('users', { telegram_id: `eq.${telegramId}` }, patch);
+      await this.db.update('users', { id: `eq.${userId}` }, patch);
     }
     return true;
   }
-
-  // ───────────────────────────────────────────────────────────────────
-  // پیام‌های مدیر به کاربران
-  // ───────────────────────────────────────────────────────────────────
-
-  /**
-   * ساخت یک پیام (برای یک کاربر یا همگانی).
-   *
-   * ستون‌های `sender_*` در مهاجرت 0008 اضافه می‌شوند. اگر آن مهاجرت هنوز
-   * اجرا نشده باشد، درج با این ستون‌ها خطا می‌دهد؛ برای اینکه «ارسال پیام»
-   * از کار نیفتد، بی‌صدا بدون آن‌ها دوباره تلاش می‌کنیم.
-   */
   async createAdminMessage(input: {
     userId: string | null;
-    telegramId: number | null;
     title?: string | null;
     body: string;
     kind?: string;
-    senderTelegramId?: number | null;
     senderName?: string | null;
-    sentViaBot?: boolean;
   }): Promise<Record<string, unknown>> {
     const base = {
       user_id: input.userId,
-      telegram_id: input.telegramId,
       title: input.title ?? null,
       body: input.body,
       kind: input.kind ?? 'INFO',
@@ -2227,9 +2173,7 @@ export class ContentRepository {
     try {
       const row = await this.db.insert<Record<string, unknown>>('admin_messages', {
         ...base,
-        sender_telegram_id: input.senderTelegramId ?? null,
         sender_name: input.senderName ?? null,
-        sent_via_bot: input.sentViaBot ?? false,
       });
       return (Array.isArray(row) ? row[0] : row) as Record<string, unknown>;
     } catch {
@@ -2270,7 +2214,7 @@ export class ContentRepository {
     try {
       const rows = await this.db.select<Record<string, unknown>>('admin_messages', {
         select:
-          'id,user_id,telegram_id,title,body,kind,read_at,created_at,sender_telegram_id,sender_name,sent_via_bot',
+          'id,user_id,title,body,kind,read_at,created_at,sender_name',
         order: 'created_at.desc',
         limit: String(limit),
       });
@@ -2278,7 +2222,7 @@ export class ContentRepository {
     } catch {
       try {
         const rows = await this.db.select<Record<string, unknown>>('admin_messages', {
-          select: 'id,user_id,telegram_id,title,body,kind,read_at,created_at',
+          select: 'id,user_id,title,body,kind,read_at,created_at',
           order: 'created_at.desc',
           limit: String(limit),
         });
@@ -2530,6 +2474,341 @@ export class ContentRepository {
   }
 
   /** آمار کش — چند بار در ماه از کش خوانده شده (معیار صرفه‌جویی توکن) */
+  // ── CURRICULUM GRAPH (فاز ۳) ──────────────────────────────────────
+
+  /** تنها نقشهٔ «جاری» کاربر — ایندکس یکتای ۰۰۱۹ تضمین میکند فقط یکی باشد. */
+  async getCurrentRoadmap(userId: string): Promise<RoadmapRow | null> {
+    const rows = await this.db.select<RoadmapRow>('roadmaps', {
+      user_id: `eq.${userId}`,
+      status: 'neq.superseded',
+      order: 'version.desc',
+      limit: '1',
+      select: '*',
+    });
+    return (rows as RoadmapRow[])[0] ?? null;
+  }
+
+  async createRoadmap(input: {
+    userId: string;
+    endpoint: Record<string, unknown>;
+    estimate: Record<string, unknown>;
+  }): Promise<RoadmapRow> {
+    const created = await this.db.insert<RoadmapRow>('roadmaps', {
+      user_id: input.userId,
+      endpoint: input.endpoint,
+      estimate: input.estimate,
+      status: 'draft',
+      version: 1,
+    });
+    return created as RoadmapRow;
+  }
+
+  async getPlanNodes(
+    roadmapId: string,
+    level?: PlanNodeRow['level']
+  ): Promise<PlanNodeRow[]> {
+    const query: Record<string, string> = {
+      roadmap_id: `eq.${roadmapId}`,
+      order: 'ordinal.asc',
+      select: '*',
+    };
+    if (level) query.level = `eq.${level}`;
+    const rows = await this.db.select<PlanNodeRow>('plan_nodes', query);
+    return asRows(rows) as PlanNodeRow[];
+  }
+
+  async getPlanNode(id: string): Promise<PlanNodeRow | null> {
+    const rows = await this.db.select<PlanNodeRow>('plan_nodes', {
+      id: `eq.${id}`,
+      limit: '1',
+      select: '*',
+    });
+    return (asRows(rows) as PlanNodeRow[])[0] ?? null;
+  }
+
+  async insertPlanNode(input: {
+    roadmapId: string;
+    parentId: string | null;
+    level: PlanNodeRow['level'];
+    ordinal: number;
+    exitCriteria: Record<string, unknown>;
+    estLessons: { min: number; max: number };
+    status?: PlanNodeRow['status'];
+    generatedBy?: Record<string, unknown>;
+  }): Promise<PlanNodeRow> {
+    const created = await this.db.insert<PlanNodeRow>('plan_nodes', {
+      roadmap_id: input.roadmapId,
+      parent_id: input.parentId,
+      level: input.level,
+      ordinal: input.ordinal,
+      status: input.status ?? 'planned',
+      exit_criteria: input.exitCriteria,
+      est_lessons: input.estLessons,
+      generated_by: input.generatedBy ?? null,
+    });
+    return created as PlanNodeRow;
+  }
+
+  async updatePlanNodeStatus(
+    id: string,
+    status: PlanNodeRow['status']
+  ): Promise<void> {
+    await this.db.update('plan_nodes', { id: `eq.${id}` }, { status });
+  }
+
+  /** گرهٔ چرخهای که هنوز چرخهای نساخته — تنها نقطهٔ انتخاب dual-read. */
+  async findUnlinkedCycleNode(stepId: string): Promise<PlanNodeRow | null> {
+    const nodes = await this.db.select<PlanNodeRow>('plan_nodes', {
+      parent_id: `eq.${stepId}`,
+      level: 'eq.cycle',
+      status: 'in.(planned,active,remediation)',
+      order: 'ordinal.asc',
+      select: '*',
+    });
+    for (const node of asRows(nodes) as PlanNodeRow[]) {
+      const cycles = await this.db.select<{ id: string }>('cycles', {
+        plan_node_id: `eq.${node.id}`,
+        limit: '1',
+        select: 'id',
+      });
+      if (asRows(cycles).length === 0) return node;
+    }
+    return null;
+  }
+
+  async getCycleByPlanNode(nodeId: string): Promise<CycleRow | null> {
+    const rows = await this.db.select<CycleRow>('cycles', {
+      plan_node_id: `eq.${nodeId}`,
+      limit: '1',
+      select: '*',
+    });
+    return (rows as CycleRow[])[0] ?? null;
+  }
+
+  /**
+   * ⚠️ unique index `cycles_plan_node_uidx` آخرین خط دفاع است: اگر دو
+   * درخواست همزمان همان گره را بگیرند، دومی اینجا 409 میخورد و نباید
+   * چرخهٔ دوم بسازد. فراخواننده باید خطا را به «چرخهٔ موجود» ترجمه کند.
+   */
+  async linkCycleToNode(input: {
+    cycleId: string;
+    nodeId: string;
+    kind: 'base' | 'remediation';
+    skeleton: Record<string, unknown>;
+  }): Promise<void> {
+    await this.db.update('cycles', { id: input.cycleId }, {
+      plan_node_id: input.nodeId,
+      kind: input.kind,
+      skeleton: input.skeleton,
+    });
+  }
+
+  /** تعداد چرخههای remediation پشتسرهم قبل از چرخهٔ جاری (C8). */
+  async countConsecutiveRemediations(
+    userId: string,
+    beforeCycleNumber: number
+  ): Promise<number> {
+    const rows = await this.db.select<CycleRow & { kind?: string }>('cycles', {
+      user_id: `eq.${userId}`,
+      cycle_number: `lt.${beforeCycleNumber}`,
+      order: 'cycle_number.desc',
+      select: 'cycle_number,kind',
+      limit: '50',
+    });
+    let count = 0;
+    for (const row of asRows(rows)) {
+      if (row.kind !== 'remediation') break;
+      count += 1;
+    }
+    return count;
+  }
+
+  async getContentItemMeta(
+    stableCodes: readonly string[]
+  ): Promise<Record<string, ItemMetaShape>> {
+    if (stableCodes.length === 0) return {};
+    const codes = [...new Set(stableCodes)].slice(0, 100);
+    const rows = await this.db.select<Record<string, unknown>>('content_items', {
+      stable_code: `in.(${codes.join(',')})`,
+      select: 'stable_code,frequency_rank,prerequisites',
+      limit: '100',
+    });
+    const out: Record<string, ItemMetaShape> = {};
+    for (const row of asRows(rows)) {
+      const code = String(row.stable_code ?? '');
+      if (!code) continue;
+      const prereq = row.prerequisites;
+      out[code] = {
+        frequencyRank: row.frequency_rank == null ? null : Number(row.frequency_rank),
+        prerequisites: Array.isArray(prereq)
+          ? prereq.filter((p): p is string => typeof p === 'string')
+          : [],
+      };
+    }
+    return out;
+  }
+
+  async listAmendments(roadmapId: string): Promise<Record<string, unknown>[]> {
+    const rows = await this.db.select<Record<string, unknown>>('roadmap_amendments', {
+      roadmap_id: `eq.${roadmapId}`,
+      order: 'created_at.desc',
+      select: 'id,type,reason,before,after,actor,created_at',
+    });
+    return asRows(rows);
+  }
+
+  /**
+   * DB هم قید `length(btrim(reason)) > 0` دارد؛ اینجا هم چک میکند تا
+   * فراخوان قبل از رفتن به سرور خطای واضح بدهد.
+   */
+  async insertAmendment(input: {
+    roadmapId: string;
+    nodeId?: string | null;
+    type: string;
+    reason: string;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+    actor?: string | null;
+  }): Promise<void> {
+    if (input.reason.trim().length === 0) {
+      throw new Error('an amendment requires a reason');
+    }
+    await this.db.insert('roadmap_amendments', {
+      roadmap_id: input.roadmapId,
+      node_id: input.nodeId ?? null,
+      type: input.type,
+      reason: input.reason,
+      before: input.before,
+      after: input.after,
+      actor: input.actor ?? null,
+    });
+  }
+
+  /**
+   * نسخهٔ `published` کمتر-دیدهشدهٔ هر آیتم — منبع مونتاژ قطعی درس.
+   * ⚠️ شناسهٔ کاربر در کوئری کتابخانه وجود ندارد (قرارداد C15).
+   */
+  async getPublishedVariantsForItems(
+    stableCodes: readonly string[],
+    language: string
+  ): Promise<Record<string, { itemId: string; version: number; payload: Record<string, unknown> }>> {
+    if (stableCodes.length === 0) return {};
+    const codes = [...new Set(stableCodes)].slice(0, 100);
+    const items = await this.db.select<{ id: string; stable_code: string }>('content_items', {
+      stable_code: `in.(${codes.join(',')})`,
+      language: `eq.${language}`,
+      select: 'id,stable_code',
+      limit: '100',
+    });
+    const itemRows = asRows(items) as { id: string; stable_code: string }[];
+    if (itemRows.length === 0) return {};
+
+    const variants = await this.db.select<{
+      id: string;
+      item_id: string;
+      version: number;
+      payload: Record<string, unknown>;
+    }>('content_variants', {
+      item_id: `in.(${itemRows.map((i) => i.id).join(',')})`,
+      status: 'eq.published',
+      select: 'id,item_id,version,payload',
+      limit: '500',
+    });
+
+    const byItem = new Map<string, { itemId: string; version: number; payload: Record<string, unknown> }>();
+    for (const v of asRows(variants) as {
+      id: string;
+      item_id: string;
+      version: number;
+      payload: Record<string, unknown>;
+    }[]) {
+      const current = byItem.get(v.item_id);
+      if (!current || v.version < current.version) {
+        byItem.set(v.item_id, {
+          itemId: v.item_id,
+          version: v.version,
+          payload: v.payload,
+        });
+      }
+    }
+
+    const out: Record<string, { itemId: string; version: number; payload: Record<string, unknown> }> = {};
+    for (const item of itemRows) {
+      const variant = byItem.get(item.id);
+      if (variant) out[item.stable_code] = variant;
+    }
+    return out;
+  }
+
+  // ── CONTENT LIBRARY (فاز ۱) ────────────────────────────────────────
+
+  async importContentLibrary(limit: number): Promise<{ items: number; variants: number }> {
+    const rows = await this.db.rpc<{ items_imported: number; variants_imported: number }[]>(
+      'import_lexicon_to_content',
+      { p_limit: limit }
+    );
+    const first = Array.isArray(rows) ? rows[0] : rows;
+    return {
+      items: Number(first?.items_imported ?? 0),
+      variants: Number(first?.variants_imported ?? 0),
+    };
+  }
+
+  async listContentItems(limit = 100, offset = 0): Promise<Record<string, unknown>[]> {
+    const rows = await this.db.select<Record<string, unknown>>('content_items', {
+      select: 'id,stable_code,type,language,cefr,frequency_rank,tags,created_at',
+      order: 'created_at.desc',
+      limit: String(limit),
+      offset: String(offset),
+    });
+    return asRows(rows);
+  }
+
+  async listContentVariants(
+    limit = 100,
+    status?: 'draft' | 'validating' | 'approved' | 'published' | 'deprecated' | 'blocked'
+  ): Promise<Record<string, unknown>[]> {
+    const query: Record<string, string> = {
+      select: 'id,item_id,version,status,payload,fingerprint,reviewed_at,created_at',
+      order: 'created_at.desc',
+      limit: String(limit),
+    };
+    if (status) query.status = `eq.${status}`;
+    const rows = await this.db.select<Record<string, unknown>>('content_variants', query);
+    return asRows(rows);
+  }
+
+  async getContentVariant(id: string): Promise<Record<string, unknown> | null> {
+    const rows = await this.db.select<Record<string, unknown>>('content_variants', {
+      id: `eq.${id}`,
+      select: 'id,item_id,version,status,payload,fingerprint',
+      limit: '1',
+    });
+    return (asRows(rows)[0] as Record<string, unknown>) ?? null;
+  }
+
+  async setContentVariantStatus(id: string, status: string, reviewerId: string): Promise<void> {
+    await this.db.update(
+      'content_variants',
+      { id: `eq.${id}` },
+      { status, reviewed_by: reviewerId, reviewed_at: new Date().toISOString() }
+    );
+  }
+
+  async insertContentReview(input: {
+    variantId: string;
+    reviewerId: string;
+    decision: 'approved' | 'blocked';
+    note?: string;
+  }): Promise<void> {
+    await this.db.insert('content_reviews', {
+      variant_id: input.variantId,
+      reviewer_id: input.reviewerId,
+      decision: input.decision,
+      note: input.note ?? null,
+    });
+  }
+
   async getCacheStats(): Promise<{ entries: number; totalHits: number }> {
     try {
       const rows = asRows(
@@ -2545,11 +2824,11 @@ export class ContentRepository {
     }
   }
 
-  async listAllTelegramIds(): Promise<{ id: string; telegram_id: number; ui_language: string }[]> {
+  async listAllUserIds(): Promise<{ id: string; ui_language: string }[]> {
     try {
-      const rows = await this.db.select<{ id: string; telegram_id: number; ui_language: string }>(
+      const rows = await this.db.select<{ id: string; ui_language: string }>(
         'users',
-        { select: 'id,telegram_id,ui_language', limit: '5000' }
+        { select: 'id,ui_language', limit: '5000' }
       );
       return asRows(rows);
     } catch {
@@ -2557,6 +2836,7 @@ export class ContentRepository {
     }
   }
 }
+
 
 /** نرمال‌سازی خروجی Supabase (که می‌تواند T، T[] یا null باشد) */
 function asRows<T>(v: T[] | T | null | undefined): T[] {
@@ -2579,10 +2859,8 @@ export function toPlanDto(r: PlanRow): Plan {
     titleEn: r.title_en,
     durationDays: r.duration_days,
     priceIrr,
-    priceStars: r.price_stars,
     discountPercent: discount,
     finalPriceIrr: Math.round(priceIrr * (1 - discount / 100)),
-    finalPriceStars: Math.round(r.price_stars * (1 - discount / 100)),
     badge: r.badge,
     isActive: r.is_active,
   };

@@ -22,7 +22,9 @@ export type SubscriptionSource =
   | 'TRIAL'
   | 'ZARINPAL'
   /** خرید با «سکه» (واحد اعتبار درون‌برنامه) */
-  | 'COINS';
+  | 'COINS'
+  | 'BAZAAR'
+  | 'MYKET';
 
 export type CycleStatus = 'ACTIVE' | 'COMPLETED' | 'GENERATING' | 'FAILED';
 
@@ -452,19 +454,12 @@ export interface Plan {
   titleEn: string;
   durationDays: number;
   priceIrr: number;
-  priceStars: number;
   discountPercent: number;
   finalPriceIrr: number;
-  finalPriceStars: number;
   badge: string | null;
   isActive: boolean;
 }
 
-export interface StarInvoice {
-  invoiceLink: string;
-  planId: string;
-  amountStars: number;
-}
 
 // ─────────────────────────────────────────────────────────────────────
 // Admin
@@ -472,7 +467,6 @@ export interface StarInvoice {
 
 export interface AdminUserSummary {
   id: string;
-  /** برای کاربران اپ موبایل (ورود با گوگل) `null` است */
   /** ایمیل — برای کاربران گوگل */
   email?: string | null;
   displayName: string;
@@ -668,11 +662,13 @@ export type ApiErrorCode =
   | 'APP_LOCKED'
   | 'RATE_LIMITED'
   | 'CONTENT_REJECTED'
+  | 'CONTENT_INVALID'
   | 'NOT_FOUND'
   | 'VALIDATION_ERROR'
   | 'INTERNAL_ERROR'
   | 'AI_UNAVAILABLE'
   | 'PAYMENT_UNAVAILABLE'
+  | 'PAYMENT_VERIFICATION_FAILED'
   | 'INVALID_GOOGLE_TOKEN'
   | 'SERVER_MISCONFIGURED';
 

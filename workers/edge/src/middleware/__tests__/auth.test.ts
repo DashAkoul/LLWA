@@ -95,13 +95,12 @@ describe('resolveRoute', () => {
  * ═══════════════════════════════════════════════════════════════════
  */
 describe('sign → verify → context contract', () => {
-  it('a token signed by the auth route yields telegramId on the context', async () => {
+  it('a token signed by the auth route yields userId on the context', async () => {
     const { signJwt } = await import('../../lib/jwt');
 
     // دقیقاً همان بدنه‌ای که routes/auth.ts می‌سازد
     const token = await signJwt(
       {
-        telegramId: 123456789,
         userId: 'user-uuid-abc',
         uiLanguage: 'fa',
       },
@@ -116,7 +115,6 @@ describe('sign → verify → context contract', () => {
     const outcome = await authenticate(req, baseEnv, 'req-contract', 'AUTHENTICATED');
 
     expect(outcome.error).toBeUndefined();
-    expect(outcome.context.telegramId).toBe(123456789);
     expect(outcome.context.userId).toBe('user-uuid-abc');
   });
 
@@ -138,6 +136,6 @@ describe('sign → verify → context contract', () => {
 
     // توکن معتبر است (امضا درست)، اما هویت استخراج نمی‌شود
     expect(outcome.error).toBeUndefined();
-    expect(outcome.context.telegramId).toBeUndefined();
+    expect(outcome.context.userId).toBeUndefined();
   });
 });

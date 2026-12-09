@@ -109,10 +109,9 @@ Three entry points, one session model (a short-lived HS256 JWT issued by the Wor
 Identity is keyed on the internal `users.id` (UUID). `telegram_id` was **dropped** in
 `0018_deprecate_telegram.sql`, so nothing may reference it.
 
-> ⚠️ **Known defect:** the admin endpoints (`admin-user-detail`, `admin-gift`,
-> `admin-revoke`, `admin-message-send`) still identify users by `telegramId` and call
-> `findUserByTelegramId()`, which queries a column that no longer exists. They fail at
-> runtime. They should take `userId` — the JWT already carries it as the `userId` claim.
+> All admin endpoints identify users by `userId` (the `userId` claim in the JWT).
+> `0020_drop_telegram_leftovers.sql` removed the remaining Telegram columns and
+> RLS policies; no runtime path queries `telegram_id`.
 
 ---
 
@@ -187,7 +186,8 @@ Postgres via Supabase. Migrations are applied in order from `supabase/migrations
 0006_admin_messages → 0007_plan_crud → 0008_admin_message_sender → 0009_admin_title
 0010_lesson_objective → 0011_ai_provider_kind → 0012_media_files → 0013_term_cards
 0014_perf_indexes → 0015_google_auth → 0016_admin_console → 0017_lexicon
-0018_deprecate_telegram → 0019_curriculum
+0018_deprecate_telegram → 0019_curriculum → 0020_drop_telegram_leftovers
+→ 0021_store_purchases → 0022_content_library → 0023_plan_link
 ```
 
 `0015` makes `telegram_id` nullable and adds `google_sub`, `email`, `auth_provider`, and push
@@ -195,6 +195,13 @@ columns. `0016` adds `ai_prompts`, `feature_flags`, and `audit_log`. `0017` adds
 tables. `0018` **drops** `telegram_id`, `star_transactions` and the Stars price columns
 (destructive — read its header before running it on a database with real Telegram users).
 `0019` adds `roadmaps`, `plan_nodes`, `roadmap_amendments` for the curriculum engine.
+`0020` removes the Telegram leftovers that `0018` missed and rebuilds RLS on `current_user_id()`.
+`0021` adds `store_purchases` for idempotent Café Bazaar / Myket billing.
+`0022` adds `content_items`, `content_variants`, `content_reviews` and the
+`import_lexicon_to_content()` importer (Phase 1 content library).
+`0023` links `cycles` to `plan_nodes` and adds a unique index so one curriculum
+node cannot create two cycles (Phase 3). The whole path is off by default behind
+the server-side `curriculum_plan_nodes` flag.
 
 Apply with the Supabase SQL editor (paste in order) or `supabase db push`.
 

@@ -27,18 +27,14 @@ export default function StoreScreen() {
   const plansQuery = useQuery({ queryKey: ['plans'], queryFn: () => api.plans() });
 
   const plans = plansQuery.data?.plans ?? [];
+  const paymentMethods = plansQuery.data?.paymentMethods;
+  const storeBillingReady = Boolean(paymentMethods?.bazaar || paymentMethods?.myket);
 
-  const buy = async (planId: string) => {
-    try {
-      const res = await api.createInvoice(planId, true);
-      if (res.paymentUrl || res.invoiceUrl) {
-        Alert.alert(t('mobile.store.title'), res.paymentUrl ?? res.invoiceUrl);
-      } else {
-        Alert.alert(t('mobile.store.paymentSoon'));
-      }
-    } catch (err) {
-      Alert.alert(t('mobile.auth.failed'), err instanceof Error ? err.message : undefined);
-    }
+  const buy = (_planId: string) => {
+    Alert.alert(
+      t('mobile.store.title'),
+      t(storeBillingReady ? 'mobile.store.inAppBillingHint' : 'mobile.store.paymentSoon')
+    );
   };
 
   if (plansQuery.isLoading) {

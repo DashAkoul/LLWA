@@ -22,7 +22,7 @@
           ┌────────────────────────────┐          ┌──────────────────┐
           │ workers/edge               │          │ Cloudflare       │
           │ Cloudflare Worker          │          │ (استاتیک)        │
-          │ ۹ ماژول روت، ۶۷ هندلر      │          └──────────────────┘
+          │ ۱۰ ماژول روت، ۷۲ هندلر     │          └──────────────────┘
           │ rate limit + فیلتر prompt  │
           └───┬────────────┬───────────┘
               │            │
@@ -47,7 +47,7 @@
 | `apps/site/` | سایت استاتیک: `index`، `privacy`، `terms`، `styles`، `_headers` | استاتیک، build ندارد |
 | `workers/site/` | فقط `wrangler.toml` برای سرو همان استاتیک | `wrangler deploy` |
 | `packages/shared/` | تایپ‌ها، schemaهای Zod، موتور مرور، **موتور برنامه** | `npm run build:shared` |
-| `supabase/migrations/` | ۲۰ مهاجرت SQL (شمارهٔ ۰۰۰۰ تا ۰۰۱۹) | `docs/DATABASE-SETUP.md` |
+| `supabase/migrations/` | ۲۴ مهاجرت SQL (شمارهٔ ۰۰۰۰ تا ۰۰۲۳) | `docs/DATABASE-SETUP.md` |
 | `config/` | `parameters.yaml` + `config/path_templates/` — **داده، فعلاً خوانده نمی‌شود** | — |
 | `content/seed/` | آیتم‌های نمونه و درس‌های JSON | — |
 | `scripts/` | `deploy-edge.sh`، `deploy-admin.sh` | `npm run deploy:all` |
@@ -64,7 +64,7 @@ workspaceهای npm: `apps/*`، `workers/*`، `packages/*`. پوشهٔ `mobile/`
 workers/edge/src/index.ts
   ├─ ۱. rate limit
   ├─ ۲. فیلتر prompt injection (روی ورودی متنی)
-  ├─ ۳. مسیر‌یابی به یکی از ۹ ماژول routes/
+  ├─ ۳. مسیر‌یابی به یکی از ۱۰ ماژول routes/
   └─ ۴. اعتبارسنجی بدنه با Zod (packages/shared/schemas)
         ▼
    Supabase Postgres  ──  پاسخ JSON
@@ -73,9 +73,9 @@ workers/edge/src/index.ts
 ```
 
 ماژول‌های روت: `auth`، `learn`، `media`، `store`، `support`، `messages`،
-`admin`، `admin-ai`، `admin-console`.
+`admin`، `admin-ai`، `admin-console`، `content`.
 
-## ۴. مدل داده (۲۰ مهاجرت)
+## ۴. مدل داده (۲۴ مهاجرت)
 
 | حوزه | جداول شاخص |
 |---|---|
@@ -85,6 +85,8 @@ workers/edge/src/index.ts
 | محتوا | `lexicon_words`/`entries`/`senses`، `term_cards`، `media_files` |
 | AI | `ai_providers`، `ai_prompts` (prompt registry در DB)، vault رمزنگاری‌شده |
 | عملیات | `telemetry`، `feature_flags`، `audit_log`، پشتیبانی و پیام‌ها |
+| **کتابخانهٔ محتوا (فاز ۱)** | `content_items`، `content_variants`، `content_reviews` + `import_lexicon_to_content()` — `0022_content_library.sql` |
+| **اتصال موتور (فاز ۳)** | `cycles.plan_node_id` / `kind` / `skeleton` + ایندکس یکتا — `0023_plan_link.sql` |
 | **موتور برنامه (جدید)** | `roadmaps`، `plan_nodes`، `roadmap_amendments` — `0019_curriculum.sql` |
 
 **RLS:** از `0002_rls.sql` فعال است. Worker با service-role کار می‌کند، پس RLS
@@ -141,7 +143,7 @@ workers/edge/src/index.ts
 
 ```bash
 npm run typecheck   # همهٔ workspaceها + mobile
-npm test            # ۷۶ تست edge + ۱۷۳ تست shared
+npm test            # ۹۶ تست edge + ۱۹۲ تست shared
 npm run deploy:all  # edge + admin
 ```
 

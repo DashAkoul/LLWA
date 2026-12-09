@@ -44,10 +44,13 @@ export type ApiErrorCode =
   | 'APP_LOCKED'
   | 'RATE_LIMITED'
   | 'CONTENT_REJECTED'
+  | 'CONTENT_INVALID'
   | 'NOT_FOUND'
   | 'VALIDATION_ERROR'
   | 'INTERNAL_ERROR'
   | 'AI_UNAVAILABLE'
+  | 'PAYMENT_UNAVAILABLE'
+  | 'PAYMENT_VERIFICATION_FAILED'
   | 'SERVER_MISCONFIGURED';
 
 export class ApiError extends Error {

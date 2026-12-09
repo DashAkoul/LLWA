@@ -659,6 +659,16 @@ export const purchasePlanSchema = z.object({
   planId: z.string().min(1).max(40),
 });
 
+/** تأیید خرید دروناپ از کافهبازار / مایکت (SKU همان id پلن است) */
+export const storeProviderSchema = z.enum(['bazaar', 'myket']);
+
+export const storePurchaseSchema = z.object({
+  provider: storeProviderSchema,
+  sku: z.string().min(1).max(80),
+  purchaseToken: z.string().min(1).max(2048),
+  orderId: z.string().max(120).optional(),
+});
+
 // ─────────────────────────────────────────────────────────────────────
 // Admin — CRUD اشتراک‌ها (پنل مدیر)
 // ─────────────────────────────────────────────────────────────────────
@@ -679,7 +689,6 @@ export const planUpsertSchema = z.object({
   titleEn: z.string().min(1).max(80),
   durationDays: z.number().int().min(1).max(3650),
   priceIrr: z.number().int().min(0).max(1_000_000_000).default(0),
-  priceStars: z.number().int().min(1).max(1_000_000),
   discountPercent: z.number().int().min(0).max(90).default(0),
   badge: z.enum(['POPULAR', 'BEST_VALUE']).nullish(),
   isActive: z.boolean().default(true),
@@ -692,10 +701,8 @@ export const planDeleteSchema = z.object({
 
 // Admin
 export const adminGiftSchema = z.object({
-  /** شناسهٔ داخلی کاربر — کلید اصلی در اپ موبایل */
-  userId: z.string().uuid().optional(),
-  /** سازگاری با کاربران قدیمی ربات (اگر وجود داشته باشد) */
-  telegramId: z.number().int().positive().optional(),
+  /** شناسهٔ داخلی کاربر — تنها کلید هویت در اپ موبایل */
+  userId: z.string().uuid(),
   planType: planTypeSchema,
   note: z.string().max(500).optional(),
   extend: z.boolean().default(false),

@@ -393,7 +393,7 @@ export default {
       supportValue: 'از بخش پشتیبانی در تب کاربری',
       privacy: 'حریم خصوصی',
       terms: 'شرایط استفاده',
-      targetLanguage: 'زبان学習',
+      targetLanguage: 'زبان یادگیری',
       learningGoal: 'هدف یادگیری',
       notifications: 'اعلان‌ها',
       notificationsHint: 'یادآور درس روزانه',
@@ -429,7 +429,7 @@ export default {
     admin: {
       title: 'پنل مدیریت',      users: 'کاربران',
       search: 'جستجوی کاربر…',
-      telegramId: 'شناسه تلگرام',
+      userId: 'شناسه کاربر (UUID)',
       displayName: 'نام',
       plan: 'پلن',
       daysLeft: 'روز باقی‌مانده',
@@ -455,7 +455,7 @@ export default {
       rolesHint:
         'نقش محدود تعریف کن — هر نقش فقط به بخش خودش دسترسی دارد: پشتیبان (تیکت‌ها)، بازاریابی (آمار و پیام همگانی)، مالی (اشتراک‌ها و پرداخت).',
       addAdmin: 'افزودن مدیر',
-      telegramIdPlaceholder: 'آیدی عددی تلگرام کاربر',
+      userIdPlaceholder: 'UUID کاربر',
       superOnly: 'فقط مدیر اصلی به این بخش دسترسی دارد',
       noAdmins: 'هنوز مدیری اضافه نشده است',
       envAdmin: 'مدیر اصلی',
@@ -765,7 +765,8 @@ export default {
         withCoins: "با تخفیف سکه",
         coinHint: "سکه‌هایت به‌صورت خودکار تخفیف می‌دهند",
         noPlans: "پلنی برای نمایش نیست",
-        paymentSoon: "درگاه پرداخت در حال راه‌اندازی است"
+        paymentSoon: "درگاه پرداخت در حال راه‌اندازی است",
+        inAppBillingHint: "خرید از کافهبازار / مایکت در نسخهٔ موبایل فعال میشود"
       },
       support: {
         title: "پشتیبانی",

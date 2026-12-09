@@ -69,6 +69,10 @@ function routeClassForAction(action: string): RouteClass {
     case 'admin-ai-provider-reorder':
     case 'admin-ai-provider-test':
     case 'admin-ai-provider-models':
+    case 'content-import':
+    case 'content-items':
+    case 'content-variants':
+    case 'content-review':
       return 'ADMIN';
     default:
       return 'AUTHENTICATED';
@@ -211,7 +215,6 @@ export async function authenticate(
       context: {
         ...base,
         claims,
-        telegramId: claims.telegramId,
         googleSub: claims.googleSub,
         email: claims.email,
         userId: claims.userId,
@@ -224,7 +227,6 @@ export async function authenticate(
     context: {
       ...base,
       claims,
-      telegramId: claims.telegramId,
       googleSub: claims.googleSub,
       email: claims.email,
       userId: claims.userId,
@@ -235,11 +237,8 @@ export async function authenticate(
 /**
  * نقش ادمین کاربر را تعیین می‌کند.
  *  ۱. اگر ایمیلش در `ADMIN_EMAILS` باشد → SUPER_ADMIN (مسیر اپ موبایل)
- *  ۲. اگر telegramId در `TELEGRAM_ADMIN_IDS` باشد → SUPER_ADMIN (مسیر ربات)
  *  ۳. وگرنه نقش ذخیره‌شده در دیتابیس (`users.admin_role`)
  *
- * ⚠️ جست‌وجوی دیتابیس با `userId` انجام می‌شود، نه telegram_id — چون
- * کاربران اپ موبایل telegram_id ندارند.
  */
 async function resolveAdminRole(
   claims: AuthClaims,
