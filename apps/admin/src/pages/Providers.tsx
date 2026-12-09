@@ -93,8 +93,10 @@ export default function Providers() {
   });
 
   // ── فرم افزودن ────────────────────────────────────────────────────
+  // ⚠️ دستهٔ مقصد = تب فعال. قبلاً یک منوی «دسته» جدا داخل فرم بود و با تب
+  // هم‌گام نمی‌شد؛ کاربر تب «متن به گفتار» را انتخاب می‌کرد ولی فرم روی
+  // «متنی» می‌ماند و ردیف به بخش اشتباه می‌رفت. حالا یک منبع حقیقت داریم.
   const [label, setLabel] = useState('');
-  const [kind, setKind] = useState<Kind>('TEXT');
   const [vendor, setVendor] = useState('gemini');
   const [protocol, setProtocol] = useState<Protocol>('gemini');
   const [model, setModel] = useState('');
@@ -202,8 +204,8 @@ export default function Providers() {
         const tts = /tts|speech|audio/i.test(name);
         const stt = /whisper|transcri|stt|speech-to-text/i.test(name);
         const off = /image|vision|embedding|computer-use|deep-research|veo|imagen/i.test(name);
-        if (kind === 'TTS') return tts ? 0 : off ? 2 : 1;
-        if (kind === 'STT') return stt ? 0 : tts || off ? 2 : 1;
+        if (tab === 'TTS') return tts ? 0 : off ? 2 : 1;
+        if (tab === 'STT') return stt ? 0 : tts || off ? 2 : 1;
         return tts || off ? 2 : 1;
       };
       const sorted = [...res.models].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -235,20 +237,19 @@ export default function Providers() {
     try {
       await adminApi.aiProviderCreate({
         label,
-        kind,
+        kind: tab,
         protocol,
         vendor,
         model,
         apiKey,
         baseUrl: baseUrl || undefined,
       });
-      const where = KIND_TABS.find((t) => t.key === kind)?.title ?? kind;
+      const where = KIND_TABS.find((t) => t.key === tab)?.title ?? tab;
       setFormMsg({
         type: 'ok',
-        text: `«${label}» اضافه شد و در انتهای زنجیرهٔ «${where}» قرار گرفت.`,
+        text: `«${label}» به دستهٔ «${where}» اضافه شد و در انتهای زنجیرهٔ آن قرار گرفت.`,
       });
       resetForm();
-      setTab(kind);
       reload();
     } catch (err) {
       setFormMsg({ type: 'err', text: err instanceof Error ? err.message : 'ذخیره نشد.' });
@@ -486,19 +487,11 @@ export default function Providers() {
       <form className="card" onSubmit={create}>
         <strong>افزودن کلید / ارائه‌دهنده</strong>
         <p className="hint" style={{ marginTop: 4 }}>
-          سرویس را انتخاب کنید تا پروتکل و آدرس خودکار پر شوند؛ بعد کلید را بزنید تا فهرست
-          مدل‌های همان کلید بیاید.
+          ردیف جدید به دستهٔ فعال اضافه می‌شود: <strong>{activeTab.title}</strong>. برای
+          دستهٔ دیگر، اول تب آن را انتخاب کنید.
         </p>
 
         <div className="grid grid-2" style={{ marginTop: 12 }}>
-          <div className="field">
-            <label className="label">دسته</label>
-            <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-              <option value="TEXT">مدل متنی (تولید محتوا)</option>
-              <option value="TTS">متن به گفتار (TTS)</option>
-              <option value="STT">گفتار به متن (STT)</option>
-            </select>
-          </div>
           <div className="field">
             <label className="label">برچسب</label>
             <input
