@@ -18,6 +18,7 @@ import {
   SectionTitle,
   StatTile,
 } from '../../src/ui';
+import { TAB_DOCK_CLEARANCE } from './_layout';
 
 /**
  * خانه — «امروز چه کاری باید بکنم؟»
@@ -84,7 +85,7 @@ export default function HomeScreen() {
   // ── خطای شبکه ───────────────────────────────────────────────────
   if (homeQuery.isError && !locked) {
     return (
-      <Screen>
+      <Screen bottomInset={TAB_DOCK_CLEARANCE}>
         <View style={{ paddingTop: insets.top + 12 }}>
           <EmptyState
             icon="cloud-offline-outline"
@@ -105,7 +106,7 @@ export default function HomeScreen() {
   const reviewsDue = reviewsQuery.data?.count ?? 0;
 
   return (
-    <Screen
+    <Screen bottomInset={TAB_DOCK_CLEARANCE}
       refreshControl={
         <RefreshControl
           refreshing={homeQuery.isRefetching && !generating}

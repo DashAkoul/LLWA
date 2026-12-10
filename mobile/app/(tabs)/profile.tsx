@@ -9,6 +9,7 @@ import { api } from '../../src/api';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { AppText, Button, Card, Divider, Screen, StatTile } from '../../src/ui';
+import { TAB_DOCK_CLEARANCE } from './_layout';
 
 /**
  * پروفایل — هویت کاربر + میان‌بر به بقیهٔ بخش‌ها.
@@ -45,7 +46,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <Screen>
+    <Screen bottomInset={TAB_DOCK_CLEARANCE}>
       <View style={{ paddingTop: insets.top + 8, gap: 16 }}>
         {/* هویت */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>

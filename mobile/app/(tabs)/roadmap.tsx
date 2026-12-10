@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { AppText, Card, EmptyState, Screen, ProgressBar } from '../../src/ui';
+import { TAB_DOCK_CLEARANCE } from './_layout';
 
 /**
  * مسیر — تصویر بزرگ‌تر چرخهٔ ۷ روزه.
@@ -34,7 +35,7 @@ export default function RoadmapScreen() {
 
   if (isError || !data) {
     return (
-      <Screen>
+      <Screen bottomInset={TAB_DOCK_CLEARANCE}>
         <View style={{ paddingTop: insets.top + 12 }}>
           <EmptyState
             icon="cloud-offline-outline"
@@ -52,7 +53,7 @@ export default function RoadmapScreen() {
   const days = cycle?.days ?? [];
 
   return (
-    <Screen>
+    <Screen bottomInset={TAB_DOCK_CLEARANCE}>
       <View style={{ paddingTop: insets.top + 8, gap: 16 }}>
         <View style={{ gap: 4 }}>
           <AppText variant="h2" weight="800">
