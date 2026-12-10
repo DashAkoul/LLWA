@@ -25,8 +25,10 @@ on:
         options: [release, debug]
         default: release
   push:
-    tags:
-      - 'v*'
+    branches: [master]
+    tags: ['v*']
+    # فقط وقتی چیزی در اپ موبایل عوض شده — نه هر کامیت بک‌اند.
+    # (فیلتر مسیر برای push تگ اعمال نمی‌شود، پس انتشار تگ همیشه بیلد می‌گیرد.)
     paths:
       - 'mobile/**'
       - '.github/workflows/mobile-android.yml'

@@ -16,6 +16,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          # دو lockfile مستقل: ریشه (workspaces) و اپ موبایل
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
 
       - name: Install
         run: npm ci
@@ -29,6 +33,14 @@ jobs:
       # پکیج مشترک باید قبل از typecheck ساخته شود (تایپ‌های تولیدشده)
       - name: Build shared
         run: npm run build:shared
+
+      # ⚠️ اپ موبایل **workspace نیست** (`workspaces` ریشه فقط apps/workers/
+      # packages را می‌بیند)، پس `npm ci` ریشه وابستگی‌هایش را نصب نمی‌کند.
+      # بدون این مرحله `npm run typecheck` (که موبایل را هم صدا می‌زند) با
+      # «Cannot find module 'react-native'» و «--jsx is not set» می‌شکست —
+      # و همین باعث می‌شد CI روی master قرمز بماند.
+      - name: Install mobile deps
+        run: npm ci --prefix mobile --no-audit --no-fund
 
       - name: Typecheck (all workspaces)
         run: npm run typecheck
