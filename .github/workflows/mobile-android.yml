@@ -41,6 +41,12 @@ env:
   EXPO_NO_TELEMETRY: '1'
   CI: '1'
 
+# ⚠️ بدون این، مرحلهٔ «Publish GitHub Release» با 403 می‌شکند:
+# GITHUB_TOKEN پیش‌فرض روی مخزن‌های تازه فقط read است. آپلود APK
+# (artifact) مجوز جدا ندارد، ولی ساخت Release نیاز به contents: write دارد.
+permissions:
+  contents: write
+
 jobs:
   build:
     # ⚠️ به‌جای `ubuntu-latest` (که اکنون 26.04 است) روی 24.04 قفل می‌کنیم:
