@@ -1,0 +1,37 @@
+// ═══════════════════════════════════════════════════════════════════════
+//  امضای انتشار — این فایل در CI به انتهای `android/app/build.gradle`
+//  چسبانده می‌شود (بعد از `expo prebuild`).
+//
+//  چرا این‌طوری؟
+//  ─────────────
+//  `mobile/android` در گیت نیست و هر بیلد از `app.json` بازتولید می‌شود،
+//  پس نمی‌توان تنظیمات امضا را دستی داخل فایل تولیدشده گذاشت — با اولین
+//  prebuild پاک می‌شد. تزریق در زمان بیلد، هم تکرارپذیر است هم رازها را
+//  از مخزن بیرون نگه می‌دارد.
+//
+//  ⚠️ Groovy اجازه می‌دهد بلوک `android { }` چند بار باز شود و
+//  پیکربندی‌ها جمع شوند؛ بلوک دوم، مقدار `signingConfig` بیلدتایپ release
+//  را بازنویسی می‌کند. اگر متغیرهای محیطی نباشند (فورک‌ها/PR)، هیچ کاری
+//  نمی‌کند و همان امضای debug قبلی می‌ماند تا بیلد نشکند.
+// ═══════════════════════════════════════════════════════════════════════
+
+android {
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("LLWA_KEYSTORE_PATH")
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("LLWA_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("LLWA_KEY_ALIAS")
+                keyPassword System.getenv("LLWA_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("LLWA_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}

@@ -116,6 +116,34 @@ jobs:
           test -f mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp \
             || test -f mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
+      # ── امضای واقعی انتشار ──────────────────────────────────────────
+      # بدون این، APK با کلید debug امضا می‌شود: نصب می‌شود ولی فروشگاه
+      # نمی‌پذیرد. رازها اختیاری‌اند تا فورک‌ها/PRها نشکنند.
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 تنظیم نشده — APK با کلید debug امضا می‌شود و برای انتشار در فروشگاه مناسب نیست."
+            exit 0
+          fi
+          KS="$PWD/mobile/android/app/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
+          test -s "$KS"
+          cat mobile/scripts/release-signing.gradle >> mobile/android/app/build.gradle
+          {
+            echo "LLWA_KEYSTORE_PATH=$KS"
+            echo "LLWA_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "LLWA_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "LLWA_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+          echo "✓ امضای انتشار پیکربندی شد (alias: $ANDROID_KEY_ALIAS)"
+          echo "LLWA_SIGNED=1" >> "$GITHUB_ENV"
+
       - name: Build APK
         working-directory: mobile/android
         run: |
@@ -140,6 +168,22 @@ jobs:
             ls -R mobile/android/app/build/outputs || true
             exit 1
           fi
+
+          # ── بررسی امضا ─────────────────────────────────────────────
+          # اگر راز keystore ست شده باشد ولی APK با کلید debug بیرون بیاید،
+          # انتشار باید همین‌جا متوقف شود؛ نه اینکه بعداً در فروشگاه رد شود.
+          BT=$(ls -d "$ANDROID_HOME/build-tools/"* 2>/dev/null | sort -V | tail -1)
+          if [ -x "$BT/apksigner" ]; then
+            "$BT/apksigner" verify --print-certs "$APK" | head -4 || true
+            if [ -n "${LLWA_SIGNED:-}" ]; then
+              if "$BT/apksigner" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
+                echo "✖ APK با کلید debug امضا شده ولی keystore تنظیم شده بود" >&2
+                exit 1
+              fi
+              echo "✓ امضا با keystore انتشار تأیید شد"
+            fi
+          fi
+
           VERSION=$(node -p "require('./mobile/app.json').expo.version")
           NAME="llwa-v${VERSION}-${VARIANT}.apk"
           mkdir -p out
