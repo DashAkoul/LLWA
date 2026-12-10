@@ -243,10 +243,27 @@ installable `.ipa`; the workflow produces an unsigned archive and says so. To si
 add `IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64` and
 `IOS_TEAM_ID` as repository secrets and enable the signing steps.
 
-**Android signing.** The release APK is currently signed with the generated debug
-keystore (Expo's default), which installs fine on any device but **cannot** be
-uploaded to a store. Before publishing to Bazaar/Myket, generate a real keystore,
-store it as a secret, and wire it into `android/app/build.gradle`.
+**Android signing.** Releases are signed with a real keystore, injected at build
+time from repository secrets (the keystore itself is never committed):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 llwa-release.keystore` |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | `llwa` |
+| `ANDROID_KEY_PASSWORD` | key password |
+
+`mobile/scripts/release-signing.gradle` is appended to `android/app/build.gradle`
+after `expo prebuild` — it cannot be edited in place because `mobile/android` is
+regenerated on every build. If the secret is missing (forks, pull requests) the
+block is a no-op and the build still succeeds with the debug key. The workflow
+then **fails** if a keystore was configured but the APK still reports
+`CN=Android Debug`, so a debug-signed artifact can never be published by accident.
+
+⚠️ Back up the keystore. Losing it means the published app can never be updated —
+the package name has to change and users start over. Keep the file and its
+password in separate secure places, and record the certificate's SHA-256
+fingerprint in the store console.
 
 ---
 
