@@ -205,6 +205,11 @@ jobs:
           retention-days: 30
 
       # فقط برای تگ‌ها: Release بساز و APK را پیوست کن.
+      #
+      # ⚠️ idempotent است: اگر Release از قبل باشد (مثلاً آپلود دستی نیمه‌کاره
+      # مانده باشد) فایل‌ها clobber می‌شوند و درفت منتشر می‌شود؛ وگرنه تازه
+      # ساخته می‌شود. یادداشت‌ها اگر در `.github/release-notes/<tag>.md` باشد
+      # از همان فایل خوانده می‌شوند.
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -212,10 +217,16 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
+          NOTES_FILE=".github/release-notes/${TAG}.md"
+          if [ -f "$NOTES_FILE" ]; then
+            NOTES_ARGS=(--notes-file "$NOTES_FILE")
+          else
+            NOTES_ARGS=(--notes "APK اندروید نسخهٔ \`${TAG}\` (variant: ${{ github.event.inputs.variant || 'release' }}). فایل \`.sha256\` برای بررسی صحت پیوست شده است.")
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
+            gh release edit "$TAG" --draft=false "${NOTES_ARGS[@]}"
           else
-            gh release create "$TAG" out/* \
-              --title "LLWA $TAG" \
-              --notes "APK اندروید نسخهٔ \`${TAG}\` (variant: ${{ github.event.inputs.variant || 'release' }}). فایل \`.sha256\` برای بررسی صحت پیوست شده است."
+            gh release create "$TAG" out/* --title "LLWA $TAG" "${NOTES_ARGS[@]}"
           fi
