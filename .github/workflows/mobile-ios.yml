@@ -1,0 +1,112 @@
+name: iOS Build
+
+# ═══════════════════════════════════════════════════════════════════════
+#  ساخت iOS روی گیت‌هاب (macos runner) — **بدون امضا**
+#
+#  ⚠️ واقعیت مهم: بدون حساب Apple Developer و گواهی توزیع، هیچ ابزاری
+#  نمی‌تواند IPA قابل‌نصب روی دستگاه واقعی بسازد. این ورک‌فلو همان کاری را
+#  می‌کند که بدون آن‌ها ممکن است: یک آرشیو Release کامل می‌سازد و به شکل
+#  `.ipa` بسته‌بندی می‌کند. برای نصب واقعی باید دوباره امضا شود
+#  (Sideloadly/AltStore با Apple ID شخصی، یا امضای سازمانی).
+#
+#  برای امضای واقعی، این‌ها را به‌عنوان secret اضافه کنید و مراحل امضا را
+#  فعال کنید (راهنما در README):
+#    IOS_CERT_P12_BASE64، IOS_CERT_PASSWORD، IOS_PROVISION_PROFILE_BASE64،
+#    IOS_TEAM_ID
+#
+#  پیش‌فرض: فقط اجرای دستی (workflow_dispatch) تا دقیقه‌های runner بی‌دلیل
+#  مصرف نشود.
+# ═══════════════════════════════════════════════════════════════════════
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  CI: '1'
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+
+      - name: Expo prebuild (ios)
+        working-directory: mobile
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: CocoaPods
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          pod install --repo-update
+
+      - name: Detect workspace and scheme
+        id: xc
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          WS=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(xcodebuild -workspace "$WS" -list -json \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(j.workspace.schemes[0])})")
+          echo "workspace=$WS" >> "$GITHUB_OUTPUT"
+          echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
+          echo "workspace=$WS scheme=$SCHEME"
+
+      - name: Archive (unsigned)
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace "${{ steps.xc.outputs.workspace }}" \
+            -scheme "${{ steps.xc.outputs.scheme }}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/LLWA.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            archive
+
+      - name: Package .ipa
+        id: pkg
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/LLWA.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          if [ -z "$APP" ]; then echo "✖ .app پیدا نشد" >&2; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          NAME="llwa-v${VERSION}-unsigned.ipa"
+          # ⚠️ پوشهٔ out باید **قبل از** zip ساخته شود، وگرنه zip شکست می‌خورد
+          mkdir -p out
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/out/$NAME" Payload)
+          (cd out && sha256sum "$NAME" > "$NAME.sha256")
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          ls -lh out/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
