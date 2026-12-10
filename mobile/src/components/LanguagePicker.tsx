@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { TARGET_LANGUAGES } from '@llwa/shared/constants';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText, Sheet } from '../ui';
+import { familyForWeight } from '../theme/fonts';
 
 export interface LanguageOption {
   code: string;
@@ -71,7 +72,13 @@ export function LanguagePicker({
           onChangeText={setQ}
           placeholder="…"
           placeholderTextColor={colors.textMuted}
-          style={{ flex: 1, color: colors.text, fontSize: 15, paddingVertical: 0 }}
+          style={{
+            flex: 1,
+            color: colors.text,
+            fontSize: 15,
+            fontFamily: familyForWeight('400'),
+            paddingVertical: 0,
+          }}
           autoCorrect={false}
           autoCapitalize="none"
         />

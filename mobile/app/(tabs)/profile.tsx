@@ -1,5 +1,5 @@
-import React from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,13 +8,28 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { AppText, Button, Card, Divider, Screen, StatTile } from '../../src/ui';
+import {
+  AppText,
+  Button,
+  Divider,
+  GoldCard,
+  MonoText,
+  Pill,
+  Screen,
+  WhiteCard,
+} from '../../src/ui';
 import { TAB_DOCK_CLEARANCE } from './_layout';
 
 /**
- * پروفایل — هویت کاربر + میان‌بر به بقیهٔ بخش‌ها.
+ * پروفایل — چیدمان `UI/پروفایل.html`.
  *
- * آمار خلاصه اینجا، جزئیات در `/progress`.
+ * دو بلوک اصلی:
+ *   ۱. کارت هویت: آواتار کهربایی + نام + ایمیل + پلن، و سه عدد خلاصه
+ *      (ساعت مطالعه، واژهٔ مسلط، سطح) با جداکنندهٔ عمودی بینشان.
+ *   ۲. فروشگاه اشتراک: پلن بلندمدت روی کارت کهربایی (پیشنهاد اصلی) و
+ *      پلن کوتاه‌مدت روی کارت سفید.
+ *
+ * آمار تفصیلی در تب «وضعیت» است؛ اینجا فقط خلاصه می‌آید.
  */
 export default function ProfileScreen() {
   const { t } = useTranslation();
@@ -29,8 +44,32 @@ export default function ProfileScreen() {
     staleTime: 60_000,
   });
 
-  const metrics = progressQuery.data?.metrics;
-  const accuracy = Math.round(metrics?.accuracyPct ?? 0);
+  const plansQuery = useQuery({
+    queryKey: ['plans'],
+    queryFn: () => api.plans(),
+    staleTime: 5 * 60_000,
+  });
+
+  const minutes = progressQuery.data?.totals?.minutes ?? 0;
+  const studyHours = (minutes / 60).toFixed(1);
+  const mastered = progressQuery.data?.words?.consolidated?.length ?? 0;
+
+  /** پلن بلندمدت = پیشنهاد ویژه؛ پلن بعدی = گزینهٔ سبک‌تر. */
+  const { featured, secondary } = useMemo(() => {
+    const list = (plansQuery.data?.plans ?? [])
+      .filter((p) => p.isActive)
+      .slice()
+      .sort((a, b) => b.durationDays - a.durationDays);
+    return { featured: list[0] ?? null, secondary: list[1] ?? null };
+  }, [plansQuery.data?.plans]);
+
+  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || '—';
+  const initial = (user?.firstName ?? user?.email ?? '?').trim().slice(0, 1).toUpperCase();
+
+  const levelLabel = useMemo(() => {
+    const lang = (user?.targetLanguage ?? 'en').toUpperCase();
+    return user?.skillLevel ? `${lang} · ${user.skillLevel}` : lang;
+  }, [user?.targetLanguage, user?.skillLevel]);
 
   const confirmSignOut = () => {
     Alert.alert(t('mobile.auth.logout'), undefined, [
@@ -45,58 +84,271 @@ export default function ProfileScreen() {
     ]);
   };
 
+  const planBadge = user?.subscription
+    ? t(`mobile.profile.planType.${user.subscription.planType}`, {
+        defaultValue: user.subscription.planType,
+      })
+    : t('mobile.profile.freePlan');
+
   return (
-    <Screen bottomInset={TAB_DOCK_CLEARANCE}>
-      <View style={{ paddingTop: insets.top + 8, gap: 16 }}>
-        {/* هویت */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <View
+    <Screen bottomInset={TAB_DOCK_CLEARANCE} contentStyle={{ paddingHorizontal: 0 }}>
+      {/* ── سرصفحهٔ اپ ────────────────────────────────────────────── */}
+      <View
+        style={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          paddingBottom: 8,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={{ width: 36, height: 36, borderRadius: 8 }}
+          />
+          <View>
+            <MonoText size={13} tone="accent">
+              LLWA
+            </MonoText>
+            <MonoText size={11} tone="textHint">
+              {levelLabel}
+            </MonoText>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pill
+            label={`${user?.streakCount ?? 0}D`}
+            tone="bgSecondary"
+            color="accent"
+            style={{ alignSelf: 'center' }}
+          />
+          <Pressable
+            onPress={() => router.push('/support')}
+            hitSlop={8}
+            accessibilityLabel={t('mobile.home.supportTitle')}
             style={{
-              width: 62,
-              height: 62,
-              borderRadius: 31,
-              backgroundColor: colors.accentSoft,
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: colors.bgSecondary,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <AppText variant="h2" weight="800" style={{ color: colors.accent }}>
-              {(user?.firstName ?? '?').slice(0, 1).toUpperCase()}
-            </AppText>
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppText variant="title" weight="800">
-              {[user?.firstName, user?.lastName].filter(Boolean).join(' ') || '—'}
-            </AppText>
-            <AppText variant="caption" tone="textHint">
-              {user?.email ?? user?.username ?? ''}
-            </AppText>
-            {user?.subscription ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
-                <Ionicons name="ribbon-outline" size={13} color={colors.success} />
-                <AppText variant="tiny" style={{ color: colors.success }}>
-                  {user.subscription.daysRemaining} {t('mobile.store.days')}
+            <Ionicons name="notifications-outline" size={19} color={colors.text} />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={{ paddingHorizontal: 20, gap: 24, paddingTop: 8 }}>
+        {/* ── کارت هویت ───────────────────────────────────────────── */}
+        <View
+          style={{
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            padding: 20,
+            gap: 16,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+              <View
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 28,
+                  backgroundColor: colors.accent,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <AppText variant="h2" weight="800" style={{ color: colors.onInverseSurface }}>
+                  {initial}
                 </AppText>
               </View>
-            ) : null}
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="title" weight="800" numberOfLines={1}>
+                  {fullName}
+                </AppText>
+                {user?.email || user?.username ? (
+                  <AppText
+                    variant="caption"
+                    tone="textHint"
+                    numberOfLines={1}
+                    style={{ writingDirection: 'ltr', textAlign: 'right' }}
+                  >
+                    {user.email ?? user.username ?? ''}
+                  </AppText>
+                ) : null}
+              </View>
+            </View>
+            <Pill
+              label={planBadge}
+              tone="bgSecondary"
+              color="text"
+              style={{ alignSelf: 'center' }}
+            />
+          </View>
+
+          {/* سه عدد خلاصه با جداکنندهٔ عمودی */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
+              paddingTop: 14,
+            }}
+          >
+            <ProfileStat value={`${studyHours} H`} label={t('mobile.profile.studyHours')} />
+            <VerticalRule />
+            <ProfileStat value={String(mastered)} label={t('mobile.profile.wordsMastered')} />
+            <VerticalRule />
+            <ProfileStat value={user?.skillLevel ?? '—'} label={t('mobile.profile.level')} />
           </View>
         </View>
 
-        {/* آمار */}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <StatTile label={t('mobile.home.streak')} value={user?.streakCount ?? 0} icon="flame-outline" tone="warning" />
-          <StatTile label={t('mobile.progress.accuracy')} value={`${accuracy}%`} icon="locate-outline" tone="success" />
-          <StatTile label={t('mobile.home.coins')} value={user?.starsBalance ?? 0} icon="ellipse-outline" tone="accent" />
+        {/* ── فروشگاه اشتراک ──────────────────────────────────────── */}
+        <View style={{ gap: 14 }}>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <AppText variant="title" weight="700">
+              {t('mobile.profile.storeTitle')}
+            </AppText>
+            <AppText variant="caption" weight="600" tone="accent">
+              {t('mobile.profile.unlimited')}
+            </AppText>
+          </View>
+
+          {featured ? (
+            <GoldCard onPress={() => router.push('/store')} style={{ gap: 14 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <View style={{ flex: 1, gap: 4 }}>
+                  <AppText
+                    variant="caption"
+                    weight="600"
+                    style={{ color: colors.onInverseSurface, opacity: 0.75 }}
+                  >
+                    {featured.badge?.trim() || t('mobile.profile.featured')}
+                  </AppText>
+                  <AppText
+                    variant="title"
+                    weight="800"
+                    numberOfLines={2}
+                    style={{ color: colors.onInverseSurface }}
+                  >
+                    {featured.titleFa || featured.titleEn}
+                  </AppText>
+                </View>
+                <Pill
+                  label={`${featured.durationDays}D`}
+                  tone="onInverseSurface"
+                  color="accent"
+                  style={{ alignSelf: 'flex-start' }}
+                />
+              </View>
+
+              <View style={{ gap: 6 }}>
+                <FeatureLine text={t('mobile.profile.feature1')} />
+                <FeatureLine text={t('mobile.profile.feature2')} />
+              </View>
+
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'flex-end',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <AppText
+                    variant="title"
+                    weight="800"
+                    style={{ color: colors.onInverseSurface }}
+                  >
+                    {`${(featured.finalPriceIrr ?? featured.priceIrr).toLocaleString('fa-IR')} ${t('common.toman')}`}
+                  </AppText>
+                  {featured.discountPercent ? (
+                    <AppText
+                      variant="caption"
+                      style={{ color: colors.onInverseSurface, opacity: 0.8 }}
+                    >
+                      {`${featured.discountPercent}% ${t('mobile.store.off')}`}
+                    </AppText>
+                  ) : null}
+                </View>
+                <Button
+                  label={t('mobile.home.subscribe')}
+                  size="sm"
+                  fullWidth={false}
+                  variant="secondary"
+                  style={{ backgroundColor: colors.onInverseSurface }}
+                  onPress={() => router.push('/store')}
+                />
+              </View>
+            </GoldCard>
+          ) : null}
+
+          {secondary ? (
+            <WhiteCard
+              onPress={() => router.push('/store')}
+              style={{
+                padding: 20,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="title" weight="700" style={{ color: colors.onInverseSurface }}>
+                  {secondary.titleFa || secondary.titleEn}
+                </AppText>
+                <AppText variant="body" style={{ color: '#475569' }}>
+                  {`${(secondary.finalPriceIrr ?? secondary.priceIrr).toLocaleString('fa-IR')} ${t('common.toman')} / ${secondary.durationDays} ${t('mobile.store.days')}`}
+                </AppText>
+              </View>
+              <Button
+                label={t('mobile.profile.choosePlan')}
+                size="sm"
+                fullWidth={false}
+                onPress={() => router.push('/store')}
+              />
+            </WhiteCard>
+          ) : null}
         </View>
 
-        {/* میان‌برها */}
-        <Card padded={false}>
-          <MenuItem
-            icon="trending-up-outline"
-            label={t('mobile.progress.title')}
-            onPress={() => router.push('/progress')}
-          />
-          <Divider />
+        {/* ── میان‌برها ───────────────────────────────────────────── */}
+        <View
+          style={{
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            overflow: 'hidden',
+          }}
+        >
           <MenuItem
             icon="repeat-outline"
             label={t('mobile.review.title')}
@@ -126,7 +378,7 @@ export default function ProfileScreen() {
             label={t('mobile.settings.title')}
             onPress={() => router.push('/settings')}
           />
-        </Card>
+        </View>
 
         <Button
           label={t('mobile.auth.logout')}
@@ -136,6 +388,49 @@ export default function ProfileScreen() {
         />
       </View>
     </Screen>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// قطعه‌های محلی
+// ─────────────────────────────────────────────────────────────────────
+
+function ProfileStat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+      <MonoText size={14} tone="accent">
+        {value}
+      </MonoText>
+      <AppText variant="tiny" tone="textHint" numberOfLines={1}>
+        {label}
+      </AppText>
+    </View>
+  );
+}
+
+function VerticalRule() {
+  const { colors } = useTheme();
+  return <View style={{ width: 1, height: 32, backgroundColor: colors.border }} />;
+}
+
+function FeatureLine({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+      <Ionicons
+        name="checkmark-circle"
+        size={16}
+        color={colors.onInverseSurface}
+        style={{ marginTop: 2 }}
+      />
+      <AppText
+        variant="small"
+        style={{ color: colors.onInverseSurface, flex: 1 }}
+        numberOfLines={2}
+      >
+        {text}
+      </AppText>
+    </View>
   );
 }
 
@@ -157,7 +452,7 @@ function MenuItem({
         alignItems: 'center',
         gap: 12,
         paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingVertical: 15,
         opacity: pressed ? 0.7 : 1,
       })}
     >
@@ -165,7 +460,7 @@ function MenuItem({
       <AppText variant="body" style={{ flex: 1 }}>
         {label}
       </AppText>
-      <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+      <Ionicons name="chevron-back" size={17} color={colors.textMuted} />
     </Pressable>
   );
 }

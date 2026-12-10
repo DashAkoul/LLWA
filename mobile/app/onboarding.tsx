@@ -8,17 +8,19 @@ import { SKILL_LEVELS, LEARNING_GOALS, TARGET_LANGUAGES } from '@llwa/shared/con
 import { api } from '../src/api';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
-import { AppText, Button, Card, ProgressBar } from '../src/ui';
+import { AppText, Button, MonoText, Pill } from '../src/ui';
 import { LanguagePicker, type LanguageOption } from '../src/components/LanguagePicker';
 import i18n from '../src/i18n';
 
 /**
- * آنبوردینگ — ۵ قدم کوتاه.
+ * راه‌اندازی — چیدمان `UI/راه‌اندازی.html`.
  *
- * چرا چندقدمی و نه یک فرم؟
- * ─────────────────────────
- * هر قدم فقط یک تصمیم می‌خواهد. این هم نرخ تکمیل را بالا می‌برد و هم
- * می‌توانیم در قدم آخر بودجهٔ زمانی را متناسب با سطح پیشنهاد بدهیم.
+ * چرا هر قدم یک سؤال؟
+ * ─────────────────────
+ * یک تصمیم در هر صفحه: نرخ تکمیل بالاتر می‌رود و می‌توانیم قدم آخر را
+ * متناسب با انتخاب‌های قبلی شاخه‌بندی کنیم. نشانگر پیشرفت «نوار قطعه‌قطعه»
+ * است (یک قطعه برای هر قدم)، نه یک نوار پیوسته — چون تعداد قدم‌ها با
+ * انتخاب زبان هدف عوض می‌شود و نوار پیوسته پرش می‌کرد.
  */
 
 const UI_LANGS: { code: 'fa' | 'en' | 'ar' | 'tr' | 'ru'; label: string }[] = [
@@ -60,9 +62,15 @@ export default function OnboardingScreen() {
 
   const hasDialects = Boolean(selectedLanguage?.dialects?.length);
 
-  const steps: Step[] = ['ui', 'target', ...(hasDialects ? (['dialect'] as Step[]) : []), 'level', 'goal', 'minutes'];
+  const steps: Step[] = [
+    'ui',
+    'target',
+    ...(hasDialects ? (['dialect'] as Step[]) : []),
+    'level',
+    'goal',
+    'minutes',
+  ];
   const stepIndex = steps.indexOf(step);
-  const progress = (stepIndex + 1) / steps.length;
 
   const goNext = () => {
     const next = steps[stepIndex + 1];
@@ -90,45 +98,94 @@ export default function OnboardingScreen() {
       await i18n.changeLanguage(uiLanguage);
       router.replace('/(tabs)');
     } catch (err) {
-      Alert.alert(
-        t('mobile.auth.failed'),
-        err instanceof Error ? err.message : undefined
-      );
+      Alert.alert(t('mobile.auth.failed'), err instanceof Error ? err.message : undefined);
     } finally {
       setSaving(false);
     }
   };
 
+  /** عنوان و توضیح هر قدم — متن‌ها از طرح گرفته شده‌اند. */
+  const copy = STEP_COPY[step];
+  const isLast = stepIndex === steps.length - 1;
+  const canAdvance =
+    step === 'target' ? Boolean(targetLanguage) : step === 'minutes' ? Boolean(skillLevel) : true;
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 12 }}>
-      {/* نوار پیشرفت */}
-      <View style={{ paddingHorizontal: 20, gap: 10 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* ── سرصفحه + نوار قطعه‌قطعه ───────────────────────────────── */}
+      <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 12, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          {stepIndex > 0 ? (
-            <Pressable onPress={goBack} hitSlop={10}>
-              <Ionicons name="arrow-back" size={22} color={colors.text} />
-            </Pressable>
-          ) : (
-            <View style={{ width: 22 }} />
-          )}
-          <AppText variant="caption" tone="textHint">
-            {stepIndex + 1} / {steps.length}
-          </AppText>
+          <Pressable
+            onPress={goBack}
+            disabled={stepIndex === 0}
+            hitSlop={10}
+            accessibilityLabel={t('common.back')}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: colors.bgSecondary,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: stepIndex === 0 ? 0.35 : 1,
+            }}
+          >
+            {/* در RTL «عقب» یعنی فلش رو به راست */}
+            <Ionicons name="arrow-forward" size={20} color={colors.text} />
+          </Pressable>
+
+          <Pill
+            label={`STEP ${String(stepIndex + 1).padStart(2, '0')} / ${String(steps.length).padStart(2, '0')}`}
+            tone="bgSecondary"
+            color="accent"
+          />
         </View>
-        <ProgressBar value={progress} />
+
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {steps.map((s, i) => (
+            <View
+              key={s}
+              style={{
+                flex: 1,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: i <= stepIndex ? colors.accent : colors.cardElevated,
+              }}
+            />
+          ))}
+        </View>
       </View>
 
+      {/* ── سؤال ──────────────────────────────────────────────────── */}
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'center',
+          paddingHorizontal: 20,
+          paddingVertical: 32,
+          gap: 22,
+        }}
         showsVerticalScrollIndicator={false}
       >
-        {step === 'ui' ? (
-          <Section title={t('mobile.settings.language')}>
-            <View style={{ gap: 8 }}>
-              {UI_LANGS.map((l) => (
-                <OptionRow
+        <View style={{ gap: 8 }}>
+          <AppText variant="caption" weight="600" tone="accent">
+            {t(copy.kickerKey)}
+          </AppText>
+          <AppText variant="h1" weight="800">
+            {t(copy.titleKey)}
+          </AppText>
+          <AppText variant="body" tone="textHint">
+            {t(copy.subtitleKey)}
+          </AppText>
+        </View>
+
+        <View style={{ gap: 8 }}>
+          {step === 'ui'
+            ? UI_LANGS.map((l) => (
+                <OptionCard
                   key={l.code}
-                  label={l.label}
+                  title={l.label}
+                  desc={l.code === 'fa' || l.code === 'ar' ? 'RTL' : 'LTR'}
                   active={uiLanguage === l.code}
                   onPress={() => {
                     setUiLanguage(l.code);
@@ -136,151 +193,100 @@ export default function OnboardingScreen() {
                     goNext();
                   }}
                 />
-              ))}
-            </View>
-          </Section>
-        ) : null}
+              ))
+            : null}
 
-        {step === 'target' ? (
-          <Section title={t('mobile.settings.targetLanguage')}>
-            <Pressable
+          {step === 'target' ? (
+            <OptionCard
+              title={
+                selectedLanguage
+                  ? `${selectedLanguage.flag ?? ''} ${selectedLanguage.nativeName}`.trim()
+                  : t('mobile.settings.targetLanguage')
+              }
+              desc={selectedLanguage?.labelEn}
+              active={Boolean(targetLanguage)}
               onPress={() => setPickerOpen(true)}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                backgroundColor: colors.bgSecondary,
-                borderRadius: 12,
-                paddingHorizontal: 14,
-                height: 52,
-              }}
-            >
-              <AppText variant="body" weight={targetLanguage ? '700' : '400'} tone={targetLanguage ? 'text' : 'textHint'}>
-                {selectedLanguage
-                  ? `${selectedLanguage.flag ?? ''} ${selectedLanguage.nativeName}`
-                  : '—'}
-              </AppText>
-              <Ionicons name="chevron-down" size={18} color={colors.textHint} />
-            </Pressable>
-          </Section>
-        ) : null}
+              trailingIcon="chevron-down"
+            />
+          ) : null}
 
-        {step === 'dialect' && selectedLanguage?.dialects ? (
-          <Section title={t('mobile.settings.targetLanguage')}>
-            <View style={{ gap: 8 }}>
-              {selectedLanguage.dialects.map((d) => (
-                <OptionRow
+          {step === 'dialect' && selectedLanguage?.dialects
+            ? selectedLanguage.dialects.map((d) => (
+                <OptionCard
                   key={d.code}
-                  label={d.nativeName}
-                  hint={d.labelEn}
+                  title={d.nativeName}
+                  desc={d.labelEn}
                   active={dialect === d.code}
                   onPress={() => {
                     setDialect(d.code);
                     goNext();
                   }}
                 />
-              ))}
-            </View>
-          </Section>
-        ) : null}
+              ))
+            : null}
 
-        {step === 'level' ? (
-          <Section title={t('mobile.progress.skills')}>
-            <View style={{ gap: 8 }}>
-              {SKILL_LEVELS.map((s) => (
-                <OptionRow
+          {step === 'level'
+            ? SKILL_LEVELS.map((s) => (
+                <OptionCard
                   key={s.code}
-                  label={s.labelFa}
-                  hint={s.hintFa}
+                  title={s.labelFa}
+                  desc={s.hintFa}
                   active={skillLevel === s.code}
                   onPress={() => {
                     setSkillLevel(s.code);
                     goNext();
                   }}
                 />
-              ))}
-            </View>
-          </Section>
-        ) : null}
+              ))
+            : null}
 
-        {step === 'goal' ? (
-          <Section title={t('mobile.home.objective')}>
-            <View style={{ gap: 8 }}>
-              {LEARNING_GOALS.map((g) => (
-                <OptionRow
+          {step === 'goal'
+            ? LEARNING_GOALS.map((g) => (
+                <OptionCard
                   key={g.code}
-                  label={`${g.icon}  ${g.labelFa}`}
+                  title={g.labelFa}
                   active={learningGoal === g.code}
                   onPress={() => {
                     setLearningGoal(g.code);
                     goNext();
                   }}
                 />
-              ))}
-            </View>
-          </Section>
-        ) : null}
+              ))
+            : null}
 
-        {step === 'minutes' ? (
-          <Section title={t('mobile.settings.dailyMinutes')}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {MINUTE_OPTIONS.map((m) => {
-                const active = dailyMinutes === m;
-                return (
-                  <Pressable
-                    key={m}
-                    onPress={() => setDailyMinutes(m)}
-                    style={{
-                      width: '30%',
-                      paddingVertical: 18,
-                      borderRadius: 14,
-                      alignItems: 'center',
-                      backgroundColor: active ? colors.accentSoft : colors.bgSecondary,
-                      borderWidth: 1,
-                      borderColor: active ? colors.accentRing : colors.border,
-                    }}
-                  >
-                    <AppText variant="title" weight="800" tone={active ? 'accent' : 'text'}>
-                      {m}
-                    </AppText>
-                    <AppText variant="caption" tone="textHint">
-                      {t('mobile.settings.minutes')}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Card style={{ marginTop: 16 }}>
-              <AppText variant="small" tone="textHint">
-                {t('mobile.home.objective')}: {dailyMinutes} {t('mobile.settings.minutes')}
-              </AppText>
-            </Card>
-          </Section>
-        ) : null}
+          {step === 'minutes'
+            ? MINUTE_OPTIONS.map((m) => (
+                <OptionCard
+                  key={m}
+                  title={`${m} ${t('mobile.settings.minutes')}`}
+                  active={dailyMinutes === m}
+                  onPress={() => setDailyMinutes(m)}
+                />
+              ))
+            : null}
+        </View>
       </ScrollView>
 
-      {/* دکمهٔ ادامه — فقط برای قدم‌هایی که انتخاب فوری ندارند */}
-      {step === 'target' || step === 'minutes' ? (
-        <View
-          style={{
-            position: 'absolute',
-            left: 20,
-            right: 20,
-            bottom: insets.bottom + 16,
-          }}
-        >
-          <Button
-            label={step === 'minutes' ? t('common.done') : t('common.continue')}
-            onPress={step === 'minutes' ? submit : goNext}
-            disabled={
-              (step === 'target' && !targetLanguage) ||
-              (step === 'minutes' && (!skillLevel || !learningGoal))
-            }
-            loading={saving}
-            size="lg"
-          />
-        </View>
-      ) : null}
+      {/* ── پانویس: دکمهٔ اصلی ────────────────────────────────────── */}
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: insets.bottom + 16,
+          gap: 10,
+        }}
+      >
+        <Button
+          label={isLast ? t('mobile.onboarding.finish') : t('mobile.onboarding.next')}
+          onPress={isLast ? submit : goNext}
+          disabled={!canAdvance || (isLast && (!skillLevel || !learningGoal))}
+          loading={saving}
+          size="lg"
+        />
+        <MonoText size={11} tone="textHint" style={{ textAlign: 'center' }}>
+          {`${stepIndex + 1} / ${steps.length}`}
+        </MonoText>
+      </View>
 
       <LanguagePicker
         visible={pickerOpen}
@@ -297,56 +303,109 @@ export default function OnboardingScreen() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: 14 }}>
-      <AppText variant="h2" weight="800">
-        {title}
-      </AppText>
-      {children}
-    </View>
-  );
-}
+/** متن هر قدم — بیرون از کامپوننت تا در هر رندر بازسازی نشود. */
+const STEP_COPY: Record<Step, { kickerKey: string; titleKey: string; subtitleKey: string }> = {
+  ui: {
+    kickerKey: 'mobile.onboarding.kickerUi',
+    titleKey: 'mobile.onboarding.titleUi',
+    subtitleKey: 'mobile.onboarding.subtitleUi',
+  },
+  target: {
+    kickerKey: 'mobile.onboarding.kickerTarget',
+    titleKey: 'mobile.onboarding.titleTarget',
+    subtitleKey: 'mobile.onboarding.subtitleTarget',
+  },
+  dialect: {
+    kickerKey: 'mobile.onboarding.kickerDialect',
+    titleKey: 'mobile.onboarding.titleDialect',
+    subtitleKey: 'mobile.onboarding.subtitleDialect',
+  },
+  level: {
+    kickerKey: 'mobile.onboarding.kickerLevel',
+    titleKey: 'mobile.onboarding.titleLevel',
+    subtitleKey: 'mobile.onboarding.subtitleLevel',
+  },
+  goal: {
+    kickerKey: 'mobile.onboarding.kickerGoal',
+    titleKey: 'mobile.onboarding.titleGoal',
+    subtitleKey: 'mobile.onboarding.subtitleGoal',
+  },
+  minutes: {
+    kickerKey: 'mobile.onboarding.kickerMinutes',
+    titleKey: 'mobile.onboarding.titleMinutes',
+    subtitleKey: 'mobile.onboarding.subtitleMinutes',
+  },
+};
 
-function OptionRow({
-  label,
-  hint,
+/**
+ * کارت گزینه.
+ *
+ * حالت انتخاب‌شده در طرح **کارت سفید** است با حاشیهٔ کهربایی و تیک در دایرهٔ
+ * طلایی؛ حالت عادی سطح تونال تیره. همین کنتراست است که «کدام را زده‌ام؟»
+ * را بدون خواندن متن جواب می‌دهد.
+ */
+function OptionCard({
+  title,
+  desc,
   active,
   onPress,
+  trailingIcon,
 }: {
-  label: string;
-  hint?: string;
+  title: string;
+  desc?: string;
   active?: boolean;
   onPress: () => void;
+  trailingIcon?: keyof typeof Ionicons.glyphMap;
 }) {
   const { colors } = useTheme();
+  const fg = active ? colors.onInverseSurface : colors.text;
+  const fgSub = active ? '#475569' : colors.textHint;
+
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: Boolean(active) }}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        borderRadius: 14,
-        backgroundColor: active ? colors.accentSoft : colors.bgSecondary,
-        borderWidth: 1,
-        borderColor: active ? colors.accentRing : 'transparent',
-        opacity: pressed ? 0.8 : 1,
+        justifyContent: 'space-between',
+        gap: 14,
+        padding: 16,
+        borderRadius: 20,
+        backgroundColor: active ? colors.inverseSurface : colors.card,
+        borderWidth: active ? 2 : 1,
+        borderColor: active ? colors.accent : colors.border,
+        opacity: pressed ? 0.85 : 1,
       })}
     >
-      <View style={{ flex: 1 }}>
-        <AppText variant="body" weight={active ? '700' : '500'}>
-          {label}
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="bodyLg" weight="700" style={{ color: fg }}>
+          {title}
         </AppText>
-        {hint ? (
-          <AppText variant="caption" tone="textHint">
-            {hint}
+        {desc ? (
+          <AppText variant="small" style={{ color: fgSub }}>
+            {desc}
           </AppText>
         ) : null}
       </View>
-      {active ? <Ionicons name="checkmark-circle" size={20} color={colors.accent} /> : null}
+
+      <View
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 16,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: active ? colors.accent : colors.bgSecondary,
+        }}
+      >
+        <Ionicons
+          name={trailingIcon ?? (active ? 'checkmark' : 'ellipse-outline')}
+          size={17}
+          color={active ? colors.onInverseSurface : colors.textHint}
+        />
+      </View>
     </Pressable>
   );
 }

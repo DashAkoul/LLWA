@@ -10,10 +10,10 @@ import type { CalibrationItem } from '../src/api';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { useSpeech } from '../src/hooks/useSpeech';
-import { AppText, Button, Card, EmptyState, ProgressBar, Screen } from '../src/ui';
+import { AppText, Button, Card, EmptyState, MonoText, Pill } from '../src/ui';
 
 /**
- * آزمون تعیین سطح.
+ * آزمون تعیین سطح — چیدمان `UI/آزمون تعیین سطح.html`.
  *
  * فراخوانی AI #۱ محصول: تولید سؤال بر اساس زبان مبدأ/مقصد، سطح خوداظهاری
  * و هدف کاربر. نتیجه، سطح دقیق در همهٔ مهارت‌های مرتبط با آن هدف است.
@@ -21,6 +21,10 @@ import { AppText, Button, Card, EmptyState, ProgressBar, Screen } from '../src/u
  * ⚠️ زمان پاسخ هر سؤال اندازه‌گیری می‌شود؛ سرعت پاسخ یکی از سیگنال‌های
  * تعیین سطح است (حدس زدن تصادفی سریع‌تر از دانستن نیست، ولی تأمل طولانی
  * نشانهٔ عدم تسلط است).
+ *
+ * چیدمان: یک سؤال در هر صفحه، نوار قطعه‌قطعه به‌جای نوار پیوسته، جملهٔ
+ * زبان هدف روی کارت تیره و LTR، گزینه‌ها به‌صورت کارت (انتخاب‌شده = کارت
+ * سفید با حاشیهٔ کهربایی).
  */
 export default function CalibrationScreen() {
   const { t } = useTranslation();
@@ -33,7 +37,9 @@ export default function CalibrationScreen() {
   const [items, setItems] = useState<CalibrationItem[] | null>(null);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
-  const [answers, setAnswers] = useState<{ term: string; isCorrect: boolean; responseMs: number }[]>([]);
+  const [answers, setAnswers] = useState<
+    { term: string; isCorrect: boolean; responseMs: number }[]
+  >([]);
   const [result, setResult] = useState<{ estimated: string; scorePct: number } | null>(null);
   const shownAt = useRef(Date.now());
 
@@ -79,120 +85,348 @@ export default function CalibrationScreen() {
     }
   };
 
-  return (
-    <Screen scroll={false}>
-      <View style={{ paddingTop: insets.top + 8, flex: 1, gap: 16, paddingHorizontal: 20 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Ionicons name="close" size={24} color={colors.textHint} onPress={() => router.back()} />
-          <AppText variant="bodyLg" weight="700" style={{ flex: 1 }}>
-            {t('calibration.title', { defaultValue: 'تعیین سطح' })}
+  const title = t('calibration.title', { defaultValue: t('mobile.calibration.title') });
+
+  // ── نتیجه ───────────────────────────────────────────────────────
+  if (result) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          paddingHorizontal: 20,
+          paddingTop: insets.top + 12,
+          paddingBottom: insets.bottom + 16,
+        }}
+      >
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+          <View
+            style={{
+              width: 104,
+              height: 104,
+              borderRadius: 52,
+              backgroundColor: colors.accent,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <AppText variant="display" weight="800" style={{ color: colors.onInverseSurface }}>
+              {result.estimated}
+            </AppText>
+          </View>
+          <AppText variant="h1" weight="800" align="center">
+            {t('mobile.calibration.resultTitle')}
+          </AppText>
+          <Pill
+            label={`${Math.round(result.scorePct)}%`}
+            tone="bgSecondary"
+            color="accent"
+          />
+          <AppText variant="body" tone="textHint" align="center" style={{ maxWidth: 300 }}>
+            {t('mobile.calibration.resultBody')}
           </AppText>
         </View>
+        <Button label={t('common.done')} onPress={() => router.back()} size="lg" />
+      </View>
+    );
+  }
 
-        {result ? (
-          <View style={{ gap: 16, alignItems: 'center', paddingTop: 30 }}>
-            <View
-              style={{
-                width: 84,
-                height: 84,
-                borderRadius: 42,
-                backgroundColor: colors.accentSoft,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <AppText variant="h1" weight="800" style={{ color: colors.accent }}>
-                {result.estimated}
-              </AppText>
-            </View>
-            <AppText variant="title" weight="800">
-              {t('calibration.title', { defaultValue: 'تعیین سطح' })}
+  // ── در حال ارسال ────────────────────────────────────────────────
+  if (submitMut.isPending) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+        }}
+      >
+        <ActivityIndicator size="large" color={colors.accent} />
+        <AppText variant="small" tone="textHint">
+          {t('mobile.calibration.scoring')}
+        </AppText>
+      </View>
+    );
+  }
+
+  // ── صفحهٔ شروع ──────────────────────────────────────────────────
+  if (!items) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          paddingHorizontal: 20,
+          paddingTop: insets.top + 12,
+          paddingBottom: insets.bottom + 16,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={10}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: colors.bgSecondary,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="arrow-forward" size={20} color={colors.text} />
+          </Pressable>
+          <Pill label="PLACEMENT" tone="bgSecondary" color="accent" />
+        </View>
+
+        <View style={{ flex: 1, justifyContent: 'center', gap: 22 }}>
+          <View style={{ gap: 10 }}>
+            <AppText variant="caption" weight="600" tone="accent">
+              {t('mobile.calibration.kicker')}
+            </AppText>
+            <AppText variant="h1" weight="800">
+              {title}
             </AppText>
             <AppText variant="body" tone="textHint">
-              {Math.round(result.scorePct)}%
+              {t('mobile.calibration.intro')}
             </AppText>
-            <Button label={t('common.done')} onPress={() => router.back()} size="lg" />
           </View>
-        ) : !items ? (
+
           <Card style={{ gap: 12 }}>
-            <AppText variant="body" tone="textHint">
-              {t('calibration.title', { defaultValue: 'تعیین سطح' })}
-            </AppText>
-            <Button
-              label={t('common.start')}
-              onPress={() => startMut.mutate()}
-              loading={startMut.isPending}
-              size="lg"
-            />
+            <Bullet text={t('mobile.calibration.bullet1')} />
+            <Bullet text={t('mobile.calibration.bullet2')} />
+            <Bullet text={t('mobile.calibration.bullet3')} />
           </Card>
-        ) : submitMut.isPending ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-            <ActivityIndicator color={colors.accent} />
-            <AppText variant="small" tone="textHint">
-              {t('common.loading')}
-            </AppText>
-          </View>
-        ) : current ? (
-          <View style={{ gap: 16, flex: 1 }}>
-            <ProgressBar value={(index + 1) / items.length} height={6} />
+        </View>
 
-            <AppText variant="bodyLg" weight="600">
-              {current.kind === 'LISTENING' ? t('mobile.lesson.chooseWord') : t('mobile.lesson.chooseMeaning')}
+        <Button
+          label={t('mobile.calibration.start')}
+          onPress={() => startMut.mutate()}
+          loading={startMut.isPending}
+          size="lg"
+        />
+      </View>
+    );
+  }
+
+  if (!current) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 40 }}>
+        <EmptyState icon="help-circle-outline" title="—" />
+      </View>
+    );
+  }
+
+  // ── سؤال ────────────────────────────────────────────────────────
+  const prompt =
+    current.kind === 'LISTENING'
+      ? t('mobile.lesson.chooseWord')
+      : t('mobile.lesson.chooseMeaning');
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* سرصفحه + نوار قطعه‌قطعه */}
+      <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 12, gap: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={10}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: colors.bgSecondary,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="arrow-forward" size={20} color={colors.text} />
+          </Pressable>
+
+          <Pill
+            label={`QUESTION ${String(index + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
+            tone="bgSecondary"
+            color="accent"
+          />
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {items.map((_, i) => (
+            <View
+              key={i}
+              style={{
+                flex: 1,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: i <= index ? colors.accent : colors.cardElevated,
+              }}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* سؤال */}
+      <View style={{ flex: 1, paddingHorizontal: 20, paddingVertical: 24, gap: 20 }}>
+        <View style={{ gap: 10 }}>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <AppText variant="caption" weight="600" tone="accent" style={{ flex: 1 }}>
+              {t('mobile.calibration.kicker')}
+            </AppText>
+            <Pill
+              label={current.kind === 'LISTENING' ? 'LISTENING' : 'VOCAB'}
+              tone="bgSecondary"
+              color="textHint"
+            />
+          </View>
+
+          <AppText variant="title" weight="700">
+            {prompt}
+          </AppText>
+
+          {/* جملهٔ زبان هدف — همیشه LTR و روی سطح تیره */}
+          <View
+            style={{
+              backgroundColor: colors.card,
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: colors.border,
+              padding: 16,
+              gap: 12,
+            }}
+          >
+            <AppText
+              variant="bodyLg"
+              weight="600"
+              style={{ writingDirection: 'ltr', textAlign: 'left' }}
+            >
+              {current.term}
             </AppText>
 
             {current.kind === 'LISTENING' ? (
               <Pressable
                 onPress={() => speak(current.term, 'en')}
                 style={{
+                  flexDirection: 'row',
                   alignItems: 'center',
-                  paddingVertical: 26,
-                  borderRadius: 18,
-                  backgroundColor: colors.accentSoft,
+                  justifyContent: 'center',
                   gap: 8,
+                  height: 44,
+                  borderRadius: 999,
+                  backgroundColor: colors.accentSoft,
                 }}
               >
-                <Ionicons name="volume-high" size={32} color={colors.accent} />
+                <Ionicons name="volume-high" size={18} color={colors.accent} />
+                <AppText variant="small" weight="700" tone="accent">
+                  {t('mobile.lesson.playAudio')}
+                </AppText>
               </Pressable>
-            ) : (
-              <AppText variant="h2" weight="800">
-                {current.term}
-              </AppText>
-            )}
+            ) : null}
+          </View>
+        </View>
 
-            <View style={{ gap: 10 }}>
-              {current.options.map((opt, i) => (
-                <Pressable
-                  key={i}
-                  onPress={() => setSelected(i)}
+        {/* گزینه‌ها */}
+        <View style={{ gap: 8 }}>
+          {current.options.map((opt, i) => {
+            const active = selected === i;
+            const persian = /[\u0600-\u06FF]/.test(opt);
+            return (
+              <Pressable
+                key={i}
+                onPress={() => setSelected(i)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 14,
+                  padding: 16,
+                  borderRadius: 20,
+                  backgroundColor: active ? colors.inverseSurface : colors.card,
+                  borderWidth: active ? 2 : 1,
+                  borderColor: active ? colors.accent : colors.border,
+                  opacity: pressed ? 0.85 : 1,
+                })}
+              >
+                <AppText
+                  variant="bodyLg"
+                  weight={active ? '700' : '500'}
                   style={{
-                    paddingHorizontal: 16,
-                    paddingVertical: 15,
-                    borderRadius: 14,
-                    backgroundColor: selected === i ? colors.accentSoft : colors.bgSecondary,
-                    borderWidth: 1.5,
-                    borderColor: selected === i ? colors.accentRing : colors.border,
+                    flex: 1,
+                    color: active ? colors.onInverseSurface : colors.text,
+                    writingDirection: persian ? 'rtl' : 'ltr',
+                    textAlign: persian ? 'right' : 'left',
                   }}
                 >
-                  <AppText variant="body" weight={selected === i ? '700' : '500'}>
-                    {opt}
-                  </AppText>
-                </Pressable>
-              ))}
-            </View>
-
-            <View style={{ marginTop: 'auto', paddingBottom: insets.bottom + 16 }}>
-              <Button
-                label={t('common.next')}
-                onPress={next}
-                disabled={selected === null}
-                size="lg"
-              />
-            </View>
-          </View>
-        ) : (
-          <EmptyState icon="help-circle-outline" title="—" />
-        )}
+                  {opt}
+                </AppText>
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: active ? colors.accent : colors.bgSecondary,
+                  }}
+                >
+                  <Ionicons
+                    name={active ? 'checkmark' : 'ellipse-outline'}
+                    size={17}
+                    color={active ? colors.onInverseSurface : colors.textHint}
+                  />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
-    </Screen>
+
+      {/* پانویس */}
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: insets.bottom + 16,
+          gap: 10,
+        }}
+      >
+        {index === items.length - 1 ? (
+          <AppText variant="caption" tone="textHint" align="center">
+            {t('mobile.calibration.finishNote')}
+          </AppText>
+        ) : null}
+        <Button
+          label={index === items.length - 1 ? t('mobile.calibration.finish') : t('common.next')}
+          onPress={next}
+          disabled={selected === null}
+          size="lg"
+        />
+        <MonoText size={11} tone="textHint" style={{ textAlign: 'center' }}>
+          {`${index + 1} / ${items.length}`}
+        </MonoText>
+      </View>
+    </View>
+  );
+}
+
+function Bullet({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+      <Ionicons
+        name="checkmark-circle"
+        size={17}
+        color={colors.accent}
+        style={{ marginTop: 2 }}
+      />
+      <AppText variant="small" style={{ flex: 1 }}>
+        {text}
+      </AppText>
+    </View>
   );
 }

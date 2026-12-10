@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, RefreshControl, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,19 +11,23 @@ import { useTheme } from '../../src/theme/ThemeProvider';
 import {
   AppText,
   Button,
-  Card,
   EmptyState,
-  ProgressBar,
+  GoldCard,
+  IconCircle,
+  MonoText,
+  Pill,
   Screen,
-  SectionTitle,
-  StatTile,
+  WhiteCard,
 } from '../../src/ui';
 import { TAB_DOCK_CLEARANCE } from './_layout';
 
 /**
  * خانه — «امروز چه کاری باید بکنم؟»
  *
- * این صفحه فقط یک تصمیم می‌گیرد و همان را نشان می‌دهد. حالت‌های ممکن:
+ * چیدمان از `UI/خانه.html`: سرصفحه (لوگو + سطح + استریک) → سلام روز →
+ * **کارت کهربایی درس امروز** → کارهای بعدی روی کارت سفید → پشتیبانی.
+ *
+ * این صفحه فقط یک تصمیم می‌گیرد و همان را در قهرمان صفحه نشان می‌دهد:
  *   • درس امروز آماده → دکمهٔ شروع
  *   • در حال تولید     → اسپینر + polling سبک
  *   • چرخه تمام شده    → پیام و انتظار برای چرخهٔ بعد
@@ -65,7 +69,8 @@ export default function HomeScreen() {
     await Promise.all([homeQuery.refetch(), reviewsQuery.refetch()]);
   }, [homeQuery, reviewsQuery]);
 
-  const locked = homeQuery.error instanceof ApiError && homeQuery.error.code === 'SUBSCRIPTION_REQUIRED';
+  const locked =
+    homeQuery.error instanceof ApiError && homeQuery.error.code === 'SUBSCRIPTION_REQUIRED';
   const errorCode = homeQuery.error instanceof ApiError ? homeQuery.error.code : null;
 
   const greeting = useMemo(() => {
@@ -76,7 +81,9 @@ export default function HomeScreen() {
   // ── بارگذاری اولیه ───────────────────────────────────────────────
   if (homeQuery.isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}
+      >
         <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
@@ -105,8 +112,34 @@ export default function HomeScreen() {
   const cycleComplete = cycle?.status === 'COMPLETED' && !lesson;
   const reviewsDue = reviewsQuery.data?.count ?? 0;
 
+  /** برچسب سطح — مثل «EN · B1» */
+  const levelLabel = useMemo(() => {
+    const lang = (user?.targetLanguage ?? 'en').toUpperCase();
+    const stage = map?.currentStage?.trim();
+    return stage ? `${lang} · ${stage}` : lang;
+  }, [user?.targetLanguage, map?.currentStage]);
+
+  /** تاریخ امروز به تقویم فارسی؛ اگر Intl نبود، خالی می‌ماند. */
+  const todayLabel = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat('fa-IR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      }).format(new Date());
+    } catch {
+      return '';
+    }
+  }, []);
+
+  const progressPct = map?.totalStages
+    ? Math.min(100, Math.round((map.stageIndex / Math.max(1, map.totalStages)) * 100))
+    : 0;
+
   return (
-    <Screen bottomInset={TAB_DOCK_CLEARANCE}
+    <Screen
+      bottomInset={TAB_DOCK_CLEARANCE}
+      contentStyle={{ paddingHorizontal: 0 }}
       refreshControl={
         <RefreshControl
           refreshing={homeQuery.isRefetching && !generating}
@@ -115,300 +148,475 @@ export default function HomeScreen() {
         />
       }
     >
-      <View style={{ paddingTop: insets.top + 8, gap: 18 }}>
-        {/* سرصفحه */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
-            <AppText variant="caption" tone="textHint">
-              {greeting}
-            </AppText>
-            <AppText variant="h2" weight="800" style={{ marginTop: 2 }}>
-              {map?.currentStage ?? t('app.name')}
-            </AppText>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Badge icon="flame" value={user?.streakCount ?? 0} tone="warning" />
-            <Badge icon="ellipse" value={user?.starsBalance ?? 0} tone="accent" />
+      {/* ── سرصفحه ───────────────────────────────────────────────── */}
+      <View
+        style={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          paddingBottom: 8,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={{ width: 36, height: 36, borderRadius: 8 }}
+          />
+          <View>
+            <MonoText size={13} tone="accent">
+              LLWA
+            </MonoText>
+            <MonoText size={11} tone="textHint">
+              {levelLabel}
+            </MonoText>
           </View>
         </View>
 
-        {/* هدف امروز */}
-        {map?.objective ? (
-          <Card style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="flag-outline" size={14} color={colors.accent} />
-              <AppText variant="caption" tone="textHint">
-                {t('mobile.home.objective')}
-              </AppText>
-            </View>
-            <AppText variant="bodyLg" weight="600">
-              {map.objective}
-            </AppText>
-            <View style={{ gap: 6, marginTop: 4 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <AppText variant="tiny" tone="textHint">
-                  {t('mobile.home.stage')} {map.stageIndex} / {map.totalStages}
-                </AppText>
-                {cycle ? (
-                  <AppText variant="tiny" tone="textHint">
-                    {cycle.progress.completedDays} / {cycle.progress.totalDays} {t('common.days')}
-                  </AppText>
-                ) : null}
-              </View>
-              <ProgressBar
-                value={map.totalStages ? (map.stageIndex - 1) / Math.max(1, map.totalStages) : 0}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pill
+            label={`${user?.streakCount ?? 0}D`}
+            tone="bgSecondary"
+            color="accent"
+            style={{ alignSelf: 'center' }}
+          />
+          <Pressable
+            onPress={() => router.push('/support')}
+            hitSlop={8}
+            accessibilityLabel={t('mobile.home.supportTitle')}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: colors.bgSecondary,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="notifications-outline" size={19} color={colors.text} />
+            {reviewsDue > 0 ? (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 9,
+                  left: 9,
+                  width: 7,
+                  height: 7,
+                  borderRadius: 4,
+                  backgroundColor: colors.accent,
+                }}
               />
-            </View>
-          </Card>
-        ) : null}
+            ) : null}
+          </Pressable>
+        </View>
+      </View>
 
-        {/* اشتراک لازم */}
+      <View style={{ paddingHorizontal: 20, gap: 24, paddingTop: 8 }}>
+        {/* ── سلام روز ─────────────────────────────────────────────── */}
+        <View style={{ gap: 4 }}>
+          {todayLabel ? (
+            <AppText variant="caption" tone="textHint">
+              {todayLabel}
+            </AppText>
+          ) : null}
+          <AppText variant="h1" weight="800">
+            {greeting}
+          </AppText>
+        </View>
+
+        {/* ── قهرمان: درس امروز روی کارت کهربایی ───────────────────── */}
         {locked ? (
-          <Card style={{ gap: 12 }}>
+          <GoldCard style={{ gap: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="lock-closed" size={18} color={colors.warning} />
-              <AppText variant="bodyLg" weight="700">
+              <Ionicons name="lock-closed" size={17} color={colors.onInverseSurface} />
+              <AppText variant="bodyLg" weight="700" style={{ color: colors.onInverseSurface }}>
                 {t('mobile.home.lockedTitle')}
               </AppText>
             </View>
-            <AppText variant="small" tone="textHint">
+            <AppText variant="small" style={{ color: colors.onInverseSurface, opacity: 0.85 }}>
               {t('mobile.home.lockedBody')}
             </AppText>
             <Button
               label={t('mobile.home.subscribe')}
               onPress={() => router.push('/store')}
               icon="cart-outline"
+              variant="secondary"
+              style={{ backgroundColor: colors.onInverseSurface }}
             />
-          </Card>
-        ) : null}
-
-        {/* درس امروز */}
-        <View>
-          <SectionTitle title={t('mobile.home.today')} />
-
-          {generating ? (
-            <Card style={{ gap: 12, alignItems: 'center', paddingVertical: 26 }}>
-              <ActivityIndicator color={colors.accent} />
-              <AppText variant="bodyLg" weight="700">
-                {t('mobile.home.generating')}
-              </AppText>
-              <AppText variant="small" tone="textHint" align="center">
-                {t('mobile.home.generatingHint')}
-              </AppText>
-            </Card>
-          ) : lesson ? (
-            <LessonCard
-              title={lesson.title}
-              dayNumber={lesson.dayNumber}
-              kind={lesson.kind}
-              isCompleted={lesson.isCompleted}
-              durationSeconds={lesson.durationSeconds}
-              onPress={() => router.push(`/lesson/${lesson.id}`)}
+          </GoldCard>
+        ) : generating ||
+          errorCode === 'CYCLE_NOT_READY' ||
+          data?.generationStatus === 'GENERATING' ? (
+          <GoldCard style={{ gap: 12, alignItems: 'center', paddingVertical: 30 }}>
+            <ActivityIndicator color={colors.onInverseSurface} />
+            <AppText variant="bodyLg" weight="700" style={{ color: colors.onInverseSurface }}>
+              {t('mobile.home.generating')}
+            </AppText>
+            <AppText
+              variant="small"
+              align="center"
+              style={{ color: colors.onInverseSurface, opacity: 0.8 }}
+            >
+              {t('mobile.home.generatingHint')}
+            </AppText>
+            <Button
+              label={t('common.retry')}
+              variant="secondary"
+              size="sm"
+              fullWidth={false}
+              style={{ backgroundColor: colors.onInverseSurface }}
+              onPress={async () => {
+                setPolling(true);
+                await api.retryCycle().catch(() => null);
+                homeQuery.refetch();
+              }}
             />
-          ) : cycleComplete ? (
-            <Card style={{ gap: 10, alignItems: 'center', paddingVertical: 24 }}>
-              <AppText variant="bodyLg" weight="800">
-                {t('mobile.home.cycleComplete')}
-              </AppText>
-              <AppText variant="small" tone="textHint" align="center">
-                {t('mobile.home.cycleCompleteHint')}
-              </AppText>
-            </Card>
-          ) : errorCode === 'CYCLE_NOT_READY' || data?.generationStatus === 'GENERATING' ? (
-            <Card style={{ gap: 12, alignItems: 'center', paddingVertical: 26 }}>
-              <ActivityIndicator color={colors.accent} />
-              <AppText variant="bodyLg" weight="700">
-                {t('mobile.home.generating')}
+          </GoldCard>
+        ) : cycleComplete ? (
+          <GoldCard style={{ gap: 10, alignItems: 'center', paddingVertical: 28 }}>
+            <Ionicons name="trophy-outline" size={26} color={colors.onInverseSurface} />
+            <AppText variant="bodyLg" weight="800" style={{ color: colors.onInverseSurface }}>
+              {t('mobile.home.cycleComplete')}
+            </AppText>
+            <AppText
+              variant="small"
+              align="center"
+              style={{ color: colors.onInverseSurface, opacity: 0.8 }}
+            >
+              {t('mobile.home.cycleCompleteHint')}
+            </AppText>
+          </GoldCard>
+        ) : lesson ? (
+          <GoldCard onPress={() => router.push(`/lesson/${lesson.id}`)} style={{ gap: 14 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <View style={{ flex: 1, gap: 4 }}>
+                <AppText
+                  variant="caption"
+                  weight="600"
+                  style={{ color: colors.onInverseSurface, opacity: 0.75 }}
+                >
+                  {lesson.kind === 'HIDDEN_ASSESSMENT'
+                    ? t('mobile.home.assessment')
+                    : lesson.kind === 'CONSOLIDATION'
+                      ? t('mobile.home.consolidation')
+                      : t('mobile.home.suggested')}
+                </AppText>
+                <AppText
+                  variant="title"
+                  weight="800"
+                  numberOfLines={2}
+                  style={{ color: colors.onInverseSurface }}
+                >
+                  {lesson.title}
+                </AppText>
+              </View>
+              <Pill
+                label={
+                  lesson.durationSeconds
+                    ? `${Math.round(lesson.durationSeconds / 60)}M`
+                    : `D${lesson.dayNumber}`
+                }
+                tone="onInverseSurface"
+                color="accent"
+                style={{ alignSelf: 'flex-start' }}
+              />
+            </View>
+
+            {map ? (
+              <View style={{ gap: 6 }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <AppText
+                    variant="caption"
+                    style={{ color: colors.onInverseSurface, opacity: 0.75, flex: 1 }}
+                    numberOfLines={1}
+                  >
+                    {map.objective}
+                  </AppText>
+                  <MonoText size={11} tone="onInverseSurface">
+                    {`${progressPct}%`}
+                  </MonoText>
+                </View>
+                {/* ریل تیرهٔ نیمه‌شفاف + پرشدگی تیره، چون پس‌زمینه کهرباست */}
+                <View
+                  style={{
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: colors.onInverseSurface,
+                    opacity: 0.25,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${progressPct}%`,
+                      height: '100%',
+                      borderRadius: 4,
+                      backgroundColor: colors.onInverseSurface,
+                    }}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <AppText
+                variant="small"
+                style={{ color: colors.onInverseSurface, opacity: 0.8, flex: 1 }}
+              >
+                {lesson.isCompleted ? t('common.done') : t('mobile.home.exercises')}
               </AppText>
               <Button
-                label={t('common.retry')}
-                variant="secondary"
+                label={lesson.isCompleted ? t('common.done') : t('mobile.home.start')}
                 size="sm"
                 fullWidth={false}
-                onPress={async () => {
-                  setPolling(true);
-                  await api.retryCycle().catch(() => null);
-                  homeQuery.refetch();
-                }}
+                icon={lesson.isCompleted ? 'refresh' : 'play'}
+                variant="secondary"
+                style={{ backgroundColor: colors.onInverseSurface }}
+                onPress={() => router.push(`/lesson/${lesson.id}`)}
               />
-            </Card>
-          ) : (
-            <EmptyState
-              icon="book-outline"
-              title={t('mobile.home.noCycle')}
-              body={t('mobile.home.generatingHint')}
-            />
-          )}
+            </View>
+          </GoldCard>
+        ) : (
+          <GoldCard style={{ gap: 10, alignItems: 'center', paddingVertical: 28 }}>
+            <Ionicons name="book-outline" size={26} color={colors.onInverseSurface} />
+            <AppText variant="bodyLg" weight="800" style={{ color: colors.onInverseSurface }}>
+              {t('mobile.home.noCycle')}
+            </AppText>
+            <AppText
+              variant="small"
+              align="center"
+              style={{ color: colors.onInverseSurface, opacity: 0.8 }}
+            >
+              {t('mobile.home.generatingHint')}
+            </AppText>
+          </GoldCard>
+        )}
+
+        {/* ── کارهای بعدی روی کارت سفید ────────────────────────────── */}
+        <View style={{ gap: 10 }}>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <AppText variant="title" weight="700">
+              {t('mobile.home.nextUp')}
+            </AppText>
+            {reviewsDue > 0 ? <MonoText size={11}>{`${reviewsDue} NEW`}</MonoText> : null}
+          </View>
+
+          <WhiteCard>
+            {reviewsDue > 0 ? (
+              <NextRow
+                icon="repeat"
+                iconTone="warning"
+                title={`${reviewsDue} ${t('mobile.home.reviewsDue')}`}
+                body={t('mobile.review.subtitle')}
+                onPress={() => router.push('/review')}
+                divider
+              />
+            ) : null}
+
+            {lesson?.isCompleted ? (
+              <NextRow
+                icon="chatbubbles"
+                iconTone="accent"
+                title={t('mobile.roleplay.title')}
+                body={t('mobile.roleplay.subtitle')}
+                onPress={() => router.push('/roleplay')}
+                divider
+              />
+            ) : null}
+
+            {!locked ? (
+              <NextRow
+                icon="storefront"
+                iconTone="success"
+                title={t('mobile.store.title')}
+                body={t('mobile.store.subtitle')}
+                onPress={() => router.push('/store')}
+              />
+            ) : null}
+          </WhiteCard>
         </View>
 
-        {/* مرور واژه‌ها */}
-        {reviewsDue > 0 ? (
-          <Pressable onPress={() => router.push('/review')}>
-            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <View
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 13,
-                  backgroundColor: colors.warningSoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="repeat" size={21} color={colors.warning} />
-              </View>
+        {/* ── پشتیبانی ─────────────────────────────────────────────── */}
+        <View style={{ gap: 10 }}>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <AppText variant="title" weight="700">
+              {t('mobile.home.supportTitle')}
+            </AppText>
+            <AppText variant="caption" tone="textHint">
+              {t('mobile.home.supportHours')}
+            </AppText>
+          </View>
+
+          <View
+            style={{
+              borderRadius: 24,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+              padding: 16,
+              gap: 14,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <IconCircle icon="headset" tone="bgSecondary" color="accent" />
               <View style={{ flex: 1 }}>
                 <AppText variant="body" weight="700">
-                  {reviewsDue} {t('mobile.home.reviewsDue')}
+                  {t('mobile.home.supportCardTitle')}
                 </AppText>
-                <AppText variant="caption" tone="textHint">
-                  {t('mobile.review.subtitle')}
+                <AppText variant="caption" tone="textHint" numberOfLines={1}>
+                  {t('mobile.home.supportCardBody')}
                 </AppText>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </Card>
-          </Pressable>
-        ) : null}
-
-        {/* آمار کوتاه */}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <StatTile
-            label={t('mobile.home.streak')}
-            value={user?.streakCount ?? 0}
-            icon="flame-outline"
-            tone="warning"
-          />
-          <StatTile
-            label={t('mobile.home.coins')}
-            value={user?.starsBalance ?? 0}
-            icon="ellipse-outline"
-            tone="accent"
-          />
-          <StatTile
-            label={t('mobile.home.partsDone')}
-            value={data?.partsDone ?? 0}
-            icon="checkmark-done-outline"
-            tone="success"
-          />
+            </View>
+            <Button
+              label={t('mobile.home.supportAction')}
+              size="sm"
+              variant="secondary"
+              icon="chatbubble-ellipses-outline"
+              onPress={() => router.push('/support')}
+            />
+          </View>
         </View>
 
-        {/* نقش‌آفرینی — وقتی درس امروز تمام شده */}
-        {lesson?.isCompleted ? (
-          <Button
-            label={t('mobile.roleplay.title')}
-            variant="secondary"
-            icon="chatbubbles-outline"
-            onPress={() => router.push('/roleplay')}
+        {/* ── اعداد کوتاه ──────────────────────────────────────────── */}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <MiniStat label={t('mobile.home.coins')} value={user?.starsBalance ?? 0} icon="ellipse" />
+          <MiniStat
+            label={t('mobile.home.partsDone')}
+            value={data?.partsDone ?? 0}
+            icon="checkmark-done"
           />
-        ) : null}
+        </View>
       </View>
     </Screen>
   );
 }
 
-function Badge({
+// ─────────────────────────────────────────────────────────────────────
+// قطعه‌های محلی
+// ─────────────────────────────────────────────────────────────────────
+
+/** یک ردیف در کارت سفید — متن روی سطح سفید باید تیره باشد. */
+function NextRow({
   icon,
-  value,
-  tone,
+  iconTone,
+  title,
+  body,
+  onPress,
+  divider,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
-  value: number;
-  tone: 'accent' | 'warning';
+  iconTone: 'accent' | 'warning' | 'success';
+  title: string;
+  body?: string;
+  onPress: () => void;
+  divider?: boolean;
 }) {
   const { colors } = useTheme();
-  const color = tone === 'warning' ? colors.warning : colors.accent;
+  const toneBg =
+    iconTone === 'warning'
+      ? colors.warningSoft
+      : iconTone === 'success'
+        ? colors.successSoft
+        : colors.accentSoft;
+  const toneFg =
+    iconTone === 'warning' ? colors.warning : iconTone === 'success' ? colors.success : colors.accent;
+
   return (
-    <View
-      style={{
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
-        backgroundColor: colors.bgSecondary,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 999,
-      }}
+        gap: 12,
+        padding: 14,
+        borderBottomWidth: divider ? 1 : 0,
+        borderBottomColor: '#E2E8F0',
+        opacity: pressed ? 0.7 : 1,
+      })}
     >
-      <Ionicons name={icon} size={13} color={color} />
-      <AppText variant="caption" weight="700" style={{ color }}>
-        {value}
-      </AppText>
-    </View>
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          backgroundColor: toneBg,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Ionicons name={icon} size={18} color={toneFg} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <AppText variant="body" weight="700" style={{ color: colors.onInverseSurface }}>
+          {title}
+        </AppText>
+        {body ? (
+          <AppText variant="caption" style={{ color: '#475569' }} numberOfLines={2}>
+            {body}
+          </AppText>
+        ) : null}
+      </View>
+      <Ionicons name="chevron-back" size={16} color="#94A3B8" />
+    </Pressable>
   );
 }
 
-function LessonCard({
-  title,
-  dayNumber,
-  kind,
-  isCompleted,
-  durationSeconds,
-  onPress,
+function MiniStat({
+  label,
+  value,
+  icon,
 }: {
-  title: string;
-  dayNumber: number;
-  kind: string;
-  isCompleted: boolean;
-  durationSeconds: number | null;
-  onPress: () => void;
+  label: string;
+  value: number;
+  icon: keyof typeof Ionicons.glyphMap;
 }) {
-  const { t } = useTranslation();
   const { colors } = useTheme();
-
-  const kindLabel =
-    kind === 'REVIEW'
-      ? t('mobile.review.title')
-      : kind === 'STORY'
-        ? t('mobile.lesson.story')
-        : t('mobile.home.today');
-
   return (
-    <Pressable onPress={onPress}>
-      <Card style={{ gap: 14 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 14,
-              backgroundColor: colors.accentSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <AppText variant="title" weight="800" style={{ color: colors.accent }}>
-              {dayNumber}
-            </AppText>
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppText variant="caption" tone="textHint">
-              {kindLabel}
-            </AppText>
-            <AppText variant="bodyLg" weight="700" numberOfLines={2}>
-              {title}
-            </AppText>
-          </View>
-          {isCompleted ? (
-            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-          ) : null}
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Button
-            label={isCompleted ? t('common.done') : t('mobile.home.start')}
-            onPress={onPress}
-            size="md"
-            style={{ flex: 1 }}
-            icon={isCompleted ? 'refresh' : 'play'}
-            variant={isCompleted ? 'secondary' : 'primary'}
-          />
-          {durationSeconds ? (
-            <AppText variant="caption" tone="textMuted">
-              ~{Math.round(durationSeconds / 60)} {t('mobile.settings.minutes')}
-            </AppText>
-          ) : null}
-        </View>
-      </Card>
-    </Pressable>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.bgSecondary,
+        borderRadius: 16,
+        padding: 12,
+        gap: 2,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        <Ionicons name={icon} size={12} color={colors.accent} />
+        <AppText variant="tiny" tone="textHint" numberOfLines={1}>
+          {label}
+        </AppText>
+      </View>
+      <MonoText size={18} tone="text">
+        {value}
+      </MonoText>
+    </View>
   );
 }

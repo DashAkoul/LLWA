@@ -6,18 +6,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/theme/ThemeProvider';
 
 /**
- * نوار تب پایین — «داک شناور قرصی‌شکل».
+ * نوار تب پایین — «داک شناور قرصی‌شکل» با پنج مقصد.
  *
- * هویت بصری برند (`UI/7.md` §Shapes) صریح است: داک ناوبری با شعاع کامل
- * (`9999px`) و شناور روی بوم، نه یک نوار چسبیده به لبه. برای همین نوار
- * `position: absolute` است با حاشیهٔ ۲۰ از طرفین و گردی کامل.
+ * ساختار از `UI/خانه.html` گرفته شده: پنج آیکون، مورد فعال با آیکون
+ * توپر و رنگ کهربایی، و داک شناور با شعاع کامل روی بوم.
+ * ترتیب هم از همان طرح است: تنظیمات، آموزش، خانه (وسط)، وضعیت، پروفایل.
  *
  * ⚠️ چون نوار دیگر ارتفاع صفحه را اشغال نمی‌کند، هر صفحهٔ داخل تب باید
- * `bottomInset` بدهد وگرنه انتهای محتوا زیر داک پنهان می‌شود.
- * (مقدار `TAB_DOCK_CLEARANCE` را از همین‌جا import کنید.)
- *
- * سه تب کافی است: خانه (اقدام امروز)، مسیر (تصویر بزرگ‌تر)، پروفایل.
- * فروشگاه/پشتیبانی/تنظیمات از داخل پروفایل باز می‌شوند تا نوار شلوغ نشود.
+ * `bottomInset={TAB_DOCK_CLEARANCE}` بدهد وگرنه انتهای محتوا زیر داک
+ * پنهان می‌شود.
  */
 
 /** ارتفاع داک ۶۴ + فاصلهٔ ۱۶ از پایین + ۱۶ حاشیهٔ امن = ۹۶ */
@@ -29,6 +26,13 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const { colors, shadow } = useTheme();
   const insets = useSafeAreaInsets();
+
+  /** مورد فعال: آیکون توپر؛ غیرفعال: آیکون خطی */
+  const icon =
+    (filled: keyof typeof Ionicons.glyphMap, outline: keyof typeof Ionicons.glyphMap) =>
+    ({ color, focused }: { color: unknown; focused: boolean }) => (
+      <Ionicons name={focused ? filled : outline} size={22} color={String(color)} />
+    );
 
   return (
     <Tabs
@@ -53,37 +57,33 @@ export default function TabsLayout() {
           elevation: 0,
           ...shadow,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
         tabBarItemStyle: { borderRadius: 999 },
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
       <Tabs.Screen
-        name="index"
-        options={{
-          title: t('mobile.tabs.home'),
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={String(color)} />
-          ),
-        }}
+        name="settings"
+        options={{ title: t('mobile.tabs.settings'), tabBarIcon: icon('options', 'options-outline') }}
       />
       <Tabs.Screen
         name="roadmap"
+        options={{ title: t('mobile.tabs.learn'), tabBarIcon: icon('book', 'book-outline') }}
+      />
+      <Tabs.Screen
+        name="index"
+        options={{ title: t('mobile.tabs.home'), tabBarIcon: icon('home', 'home-outline') }}
+      />
+      <Tabs.Screen
+        name="progress"
         options={{
-          title: t('mobile.tabs.roadmap'),
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'map' : 'map-outline'} size={22} color={String(color)} />
-          ),
+          title: t('mobile.tabs.status'),
+          tabBarIcon: icon('stats-chart', 'stats-chart-outline'),
         }}
       />
       <Tabs.Screen
         name="profile"
-        options={{
-          title: t('mobile.tabs.profile'),
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={String(color)} />
-          ),
-        }}
+        options={{ title: t('mobile.tabs.profile'), tabBarIcon: icon('person', 'person-outline') }}
       />
     </Tabs>
   );

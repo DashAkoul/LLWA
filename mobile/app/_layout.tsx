@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 import { AuthProvider } from '../src/auth/AuthProvider';
 import { setupI18n } from '../src/i18n';
+import { useFonts } from 'expo-font';
+import { fontAssets } from '../src/theme/fonts';
 
 /**
  * پوستهٔ اپ.
@@ -52,8 +54,6 @@ function ThemedShell() {
         <Stack.Screen name="review" />
         <Stack.Screen name="store" />
         <Stack.Screen name="support" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="progress" />
       </Stack>
     </>
   );
@@ -61,6 +61,9 @@ function ThemedShell() {
 
 export default function RootLayout() {
   const [i18nReady, setI18nReady] = useState(false);
+  // ⚠️ فونت برند باید **قبل از** اولین رندر آماده باشد؛ وگرنه اپ یک لحظه
+  // با فونت سیستم نقاشی می‌شود و بعد پرش می‌کند.
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
 
   useEffect(() => {
     setupI18n('fa')
@@ -70,7 +73,10 @@ export default function RootLayout() {
       .finally(() => setI18nReady(true));
   }, []);
 
-  if (!i18nReady) {
+  // خطای فونت نباید اپ را قفل کند؛ با فونت سیستم ادامه می‌دهیم.
+  const ready = i18nReady && (fontsLoaded || Boolean(fontError));
+
+  if (!ready) {
     // ⚠️ این فریم **قبل از** ThemeProvider رندر می‌شود، پس نمی‌تواند از
     // `useTheme()` بخواند. رنگ‌ها عمداً ثابت و برابر بوم برند هستند تا
     // اولین قابِ اپ سفید نزند (`UI/7.md`: bg #0B0C10، accent #FBBF24).

@@ -1,23 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { api } from '../src/api';
-import { AppText, Button, Card } from '../src/ui';
+import { AppText, Divider, MonoText, Pill } from '../src/ui';
 
 /**
- * صفحهٔ ورود.
+ * ورود و ثبت‌نام — چیدمان `UI/ورود و ثبت‌نام.html`.
+ *
+ * ساختار: سرصفحهٔ برند (نشان + LLWA + نسخه) → عنوان بزرگ در میانهٔ صفحه →
+ * فهرست روش‌های ورود به‌صورت قرص‌های تمام‌عرض → پانویس حقوقی.
  *
  * ⚠️ دکمه‌ها از پنل ادمین می‌آیند: `auth-config` فهرست روش‌های فعال را
  * برمی‌گرداند و اپ فقط همان‌ها را می‌سازد. روشی که ادمین خاموش کند، اصلاً
  * رندر نمی‌شود (نه اینکه غیرفعال شود).
- *
- * اگر فراخوانی تنظیمات شکست بخورد، به رفتار قبلی برمی‌گردیم تا کاربر پشت
- * صفحهٔ خالی نماند.
  */
 const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
 
@@ -25,6 +26,15 @@ interface Method {
   key: string;
   label: string;
 }
+
+/** آیکون هر روش ورود — کلید ناشناخته به آیکون پیش‌فرض می‌افتد. */
+const METHOD_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  google: 'logo-google',
+  apple: 'logo-apple',
+  email: 'mail-outline',
+  phone: 'phone-portrait-outline',
+  demo: 'flash-outline',
+};
 
 export default function SignInScreen() {
   const { t } = useTranslation();
@@ -34,6 +44,8 @@ export default function SignInScreen() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [methods, setMethods] = useState<Method[] | null>(null);
+
+  const version = Constants.expoConfig?.version ?? '1.0.0';
 
   // پیش‌فرضِ محلی تا وقتی پاسخ سرور برسد
   useEffect(() => {
@@ -89,149 +101,138 @@ export default function SignInScreen() {
       style={{
         flex: 1,
         backgroundColor: colors.bg,
-        paddingHorizontal: 24,
-        paddingTop: insets.top + 48,
-        paddingBottom: insets.bottom + 24,
+        paddingHorizontal: 20,
+        paddingTop: insets.top + 12,
+        paddingBottom: insets.bottom + 16,
       }}
     >
-      <View style={{ flex: 1, justifyContent: 'center', gap: 24 }}>
-        {/* نشان */}
-        <View style={{ alignItems: 'center', gap: 14 }}>
-          <View
-            style={{
-              width: 88,
-              height: 88,
-              borderRadius: 26,
-              backgroundColor: colors.accent,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="chatbubbles" size={44} color={colors.accentText} />
-          </View>
+      {/* ── سرصفحهٔ برند ──────────────────────────────────────────── */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingBottom: 8,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Image
+            source={require('../assets/icon.png')}
+            style={{ width: 36, height: 36, borderRadius: 8 }}
+          />
+          <MonoText size={13} tone="accent">
+            LLWA
+          </MonoText>
+        </View>
+        <Pill label={`v${version}`} tone="bgSecondary" color="textHint" />
+      </View>
 
-          <AppText variant="h1" weight="800" align="center">
-            {t('mobile.auth.title')}
+      {/* ── محتوای میانه ──────────────────────────────────────────── */}
+      <View style={{ flex: 1, justifyContent: 'center', gap: 28 }}>
+        <View style={{ gap: 10 }}>
+          <AppText variant="display" weight="800">
+            {t('mobile.auth.headline')}
           </AppText>
-          <AppText variant="body" tone="textHint" align="center" style={{ maxWidth: 320 }}>
+          <AppText variant="bodyLg" tone="textHint">
             {t('mobile.auth.subtitle')}
           </AppText>
         </View>
 
-        {/* ویژگی‌ها */}
-        <Card style={{ gap: 14 }}>
-          <Feature icon="sparkles-outline" text={t('mobile.home.objective')} />
-          <Feature icon="repeat-outline" text={t('mobile.review.title')} />
-          <Feature icon="trending-up-outline" text={t('mobile.progress.title')} />
-        </Card>
+        <View style={{ gap: 12 }}>
+          {errorText ? (
+            <View
+              style={{
+                backgroundColor: colors.dangerSoft,
+                borderRadius: 14,
+                padding: 14,
+              }}
+            >
+              <AppText variant="small" style={{ color: colors.dangerText }}>
+                {errorText}
+              </AppText>
+            </View>
+          ) : null}
+
+          {/* روش‌های ورود — فقط روش‌های فعال از پنل ادمین */}
+          {methods === null ? (
+            <AppText variant="caption" tone="textMuted" align="center">
+              {t('mobile.auth.signingIn')}
+            </AppText>
+          ) : methods.length === 0 ? (
+            <View
+              style={{
+                backgroundColor: colors.dangerSoft,
+                borderRadius: 14,
+                padding: 14,
+              }}
+            >
+              <AppText variant="small" style={{ color: colors.dangerText }} align="center">
+                {t('mobile.auth.noneEnabled')}
+              </AppText>
+            </View>
+          ) : (
+            methods.map((m) => {
+              const isGoogle = m.key === 'google';
+              const disabled = loading || (isGoogle && !configured);
+              // برچسب از سرور می‌آید تا روش‌های آینده (Apple/ایمیل/موبایل) هم
+              // درست دیده شوند؛ فقط گوگل و دمو متن ترجمه‌شدهٔ خودشان را دارند.
+              const label = isGoogle
+                ? t('mobile.auth.google')
+                : m.key === 'demo'
+                  ? t('mobile.auth.demo')
+                  : m.label;
+              return (
+                <Pressable
+                  key={m.key}
+                  onPress={handleSignIn}
+                  disabled={disabled}
+                  style={({ pressed }) => ({
+                    height: 54,
+                    // قرص تمام‌عرض با سطح تونال، مطابق طرح
+                    borderRadius: 999,
+                    backgroundColor: colors.bgSecondary,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                    paddingHorizontal: 18,
+                    opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+                  })}
+                >
+                  <Ionicons
+                    name={METHOD_ICON[m.key] ?? 'log-in-outline'}
+                    size={19}
+                    color={isGoogle ? '#4285F4' : colors.accent}
+                  />
+                  <AppText variant="bodyLg" weight="700">
+                    {loading ? t('mobile.auth.signingIn') : label}
+                  </AppText>
+                </Pressable>
+              );
+            })
+          )}
+        </View>
       </View>
 
+      {/* ── پانویس حقوقی ──────────────────────────────────────────── */}
       <View style={{ gap: 12 }}>
-        {errorText ? (
-          <View
-            style={{
-              backgroundColor: colors.dangerSoft,
-              borderRadius: 12,
-              padding: 12,
-            }}
-          >
-            <AppText variant="small" style={{ color: colors.dangerText }}>
-              {errorText}
-            </AppText>
-          </View>
-        ) : null}
-
-        {/* دکمه‌ها — فقط روش‌های فعال از پنل ادمین */}
-        {methods === null ? (
-          <AppText variant="caption" tone="textMuted" align="center">
-            {t('mobile.auth.signingIn')}
+        <Divider />
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <AppText variant="caption" tone="textHint" style={{ flex: 1 }}>
+            {t('mobile.auth.terms')}
           </AppText>
-        ) : methods.length === 0 ? (
-          <View
-            style={{
-              backgroundColor: colors.dangerSoft,
-              borderRadius: 12,
-              padding: 14,
-            }}
-          >
-            <AppText variant="small" style={{ color: colors.dangerText }} align="center">
-              {t('mobile.auth.noneEnabled')}
-            </AppText>
-          </View>
-        ) : (
-          methods.map((m) => {
-            const isGoogle = m.key === 'google';
-            // برچسب از سرور می‌آید تا روش‌های آینده (Apple/ایمیل/موبایل) هم
-            // درست دیده شوند؛ فقط گوگل و دمو متن ترجمه‌شدهٔ خودشان را دارند.
-            const label = isGoogle
-              ? t('mobile.auth.google')
-              : m.key === 'demo'
-                ? t('mobile.auth.demo')
-                : m.label;
-            return (
-              <Pressable
-                key={m.key}
-                onPress={handleSignIn}
-                disabled={loading || (isGoogle && !configured)}
-                style={({ pressed }) => ({
-                  height: 54,
-                  borderRadius: 14,
-                  backgroundColor: colors.inverseSurface,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 10,
-                  opacity: loading || (isGoogle && !configured) ? 0.5 : pressed ? 0.85 : 1,
-                })}
-              >
-                <Ionicons
-                  name={isGoogle ? 'logo-google' : 'flash-outline'}
-                  size={20}
-                  color={isGoogle ? '#4285F4' : colors.onInverseSurface}
-                />
-                <AppText variant="bodyLg" weight="700" style={{ color: colors.onInverseSurface }}>
-                  {loading ? t('mobile.auth.signingIn') : label}
-                </AppText>
-              </Pressable>
-            );
-          })
-        )}
-
-        <AppText variant="caption" tone="textMuted" align="center">
-          {t('mobile.auth.terms')}
-        </AppText>
+          <MonoText size={11} tone="accent">
+            {`v${version}`}
+          </MonoText>
+        </View>
       </View>
-    </View>
-  );
-}
-
-function Feature({
-  icon,
-  text,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  text: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 10,
-          backgroundColor: colors.accentSoft,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons name={icon} size={17} color={colors.accent} />
-      </View>
-      <AppText variant="small" style={{ flex: 1 }}>
-        {text}
-      </AppText>
     </View>
   );
 }

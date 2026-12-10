@@ -9,6 +9,7 @@ import { api } from '../src/api';
 import type { RoleplayResult, RoleplayScenario } from '../src/api';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, Card, Screen } from '../src/ui';
+import { familyForWeight } from '../src/theme/fonts';
 
 /**
  * نقش‌آفرینی — تنها جایی که کاربر تولید آزاد می‌کند و AI ارزیابی می‌کند.
@@ -180,6 +181,7 @@ export default function RoleplayScreen() {
                   paddingHorizontal: 14,
                   height: 46,
                   color: colors.text,
+                  fontFamily: familyForWeight('400'),
                 }}
                 onSubmitEditing={send}
               />

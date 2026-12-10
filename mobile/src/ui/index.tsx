@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
+import { familyForWeight } from '../theme/fonts';
 import type { Theme } from '../theme/ThemeProvider';
 
 // ─────────────────────────────────────────────────────────────────────
@@ -88,13 +89,17 @@ export function AppText({
   ...rest
 }: AppTextProps) {
   const { colors } = useTheme();
+  const resolvedWeight = weight ?? VARIANT_WEIGHT[variant];
   return (
     <Text
       {...rest}
       style={[
         {
           fontSize: VARIANT_SIZE[variant],
-          fontWeight: weight ?? VARIANT_WEIGHT[variant],
+          // ⚠️ به‌جای `fontWeight` از خانوادهٔ فونت استفاده می‌کنیم: روی
+          // اندروید وزن‌های یک فونت سفارشی خودکار انتخاب نمی‌شوند و اگر
+          // `fontWeight` بماند، اندروید بولد مصنوعی می‌سازد (بدشکل).
+          fontFamily: familyForWeight(resolvedWeight),
           color: colors[tone],
           textAlign: align,
           // ارتفاع خط کمی بیشتر از فونت تا متن فارسی/لاتین نفس بکشد
@@ -282,7 +287,9 @@ export function Button({
       ) : (
         <>
           {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
-          <Text style={{ color: fg, fontSize: fontSize[size], fontWeight: '700' }}>
+          <Text
+            style={{ color: fg, fontSize: fontSize[size], fontFamily: familyForWeight('700') }}
+          >
             {label}
           </Text>
         </>
@@ -329,7 +336,7 @@ export function Chip({
       <Text
         style={{
           fontSize: 13,
-          fontWeight: selected ? '700' : '500',
+          fontFamily: familyForWeight(selected ? '700' : '500'),
           color: selected ? colors.accent : colors.text,
         }}
       >
@@ -418,7 +425,9 @@ export function SectionTitle({
       </AppText>
       {action ? (
         <Pressable onPress={onAction} hitSlop={8}>
-          <Text style={{ color: colors.accent, fontSize: 14, fontWeight: '600' }}>
+          <Text
+            style={{ color: colors.accent, fontSize: 14, fontFamily: familyForWeight('600') }}
+          >
             {action}
           </Text>
         </Pressable>
@@ -593,6 +602,183 @@ export function StatTile({
       <AppText variant="title" weight="800" style={{ color: colorMap[tone] }}>
         {value}
       </AppText>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// بلوک‌های اختصاصی برند (`UI/7.md` §Elevation)
+//
+// برند عمق را با «کنتراست سطوح» می‌سازد، نه سایه: بوم اُبسی‌دیَن +
+// کارت کهربایی درخشان + کارت سفید خالص. این سه بلوک همان الگو هستند.
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * متن مونواسپیس برای اعداد، درصد و سطح CEFR.
+ *
+ * ⚠️ فونت JetBrains Mono در باندل نیست؛ با `tabular-nums` روی وزیرمتن
+ * همان اثر «اعداد هم‌عرض» را می‌گیریم که برای ترازبندی ستون‌های عددی
+ * لازم است، بدون افزودن ~۲۰۰KB فونت دیگر.
+ */
+export function MonoText({
+  children,
+  size = 12,
+  tone = 'accent',
+  style,
+  numberOfLines,
+}: {
+  children: React.ReactNode;
+  size?: number;
+  tone?: keyof Theme['colors'];
+  style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Text
+      numberOfLines={numberOfLines}
+      style={[
+        {
+          fontFamily: familyForWeight('600'),
+          fontSize: size,
+          color: colors[tone],
+          fontVariant: ['tabular-nums'],
+          letterSpacing: 0.3,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * کارت کهربایی درخشان — قهرمان صفحه.
+ *
+ * متن داخلش **تیره** است (`onInverseSurface`) چون پس‌زمینه روشن است؛
+ * اگر از `AppText` با تُن پیش‌فرض استفاده کنید روی کهربا خوانده نمی‌شود.
+ */
+export function GoldCard({
+  children,
+  style,
+  onPress,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  onPress?: () => void;
+}) {
+  const { colors, radius } = useTheme();
+  const base: StyleProp<ViewStyle> = [
+    {
+      backgroundColor: colors.accent,
+      borderRadius: radius.xl,
+      padding: 20,
+    },
+    style,
+  ];
+  if (onPress) {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.92 }]}>
+        {children}
+      </Pressable>
+    );
+  }
+  return <View style={base}>{children}</View>;
+}
+
+/**
+ * کارت سفید خالص — برای لیست‌ها و محتوای ثانویه.
+ *
+ * در تم تاریک این تنها سطح روشن صفحه است، پس متن داخلش باید تُن
+ * `onInverseSurface` بگیرد.
+ */
+export function WhiteCard({
+  children,
+  style,
+  onPress,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  onPress?: () => void;
+}) {
+  const { colors, radius } = useTheme();
+  const base: StyleProp<ViewStyle> = [
+    {
+      backgroundColor: colors.inverseSurface,
+      borderRadius: radius.xl,
+      overflow: 'hidden',
+    },
+    style,
+  ];
+  if (onPress) {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.92 }]}>
+        {children}
+      </Pressable>
+    );
+  }
+  return <View style={base}>{children}</View>;
+}
+
+/** دایرهٔ آیکون — قرصی/دایره‌ای با تُن مشخص */
+export function IconCircle({
+  icon,
+  tone = 'accentSoft',
+  color = 'accent',
+  size = 36,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  tone?: keyof Theme['colors'];
+  color?: keyof Theme['colors'];
+  size?: number;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: colors[tone],
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Ionicons name={icon} size={Math.round(size * 0.5)} color={colors[color]} />
+    </View>
+  );
+}
+
+/** بج قرصی — برای «۱۴ روز»، «۲۰M»، «۲ جدید» و وضعیت‌ها */
+export function Pill({
+  label,
+  tone = 'accentSoft',
+  color = 'accent',
+  style,
+}: {
+  label: string;
+  tone?: keyof Theme['colors'];
+  color?: keyof Theme['colors'];
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        {
+          paddingHorizontal: 12,
+          paddingVertical: 4,
+          borderRadius: 999,
+          backgroundColor: colors[tone],
+          alignSelf: 'flex-start',
+        },
+        style,
+      ]}
+    >
+      <MonoText size={11} tone={color}>
+        {label}
+      </MonoText>
     </View>
   );
 }

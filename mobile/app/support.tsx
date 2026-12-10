@@ -9,6 +9,7 @@ import { api } from '../src/api';
 import type { SupportMessage, SupportTicket } from '../src/api';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, Card, EmptyState, Screen } from '../src/ui';
+import { familyForWeight } from '../src/theme/fonts';
 
 /**
  * پشتیبانی — لیست تیکت + ساخت تیکت + گفت‌وگو.
@@ -208,6 +209,7 @@ function Field({
         paddingVertical: 12,
         color: colors.text,
         fontSize: 15,
+        fontFamily: familyForWeight('400'),
         minHeight: multiline ? 90 : 46,
         textAlignVertical: multiline ? 'top' : 'center',
       }}
