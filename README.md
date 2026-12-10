@@ -215,6 +215,39 @@ npm run deploy:admin    # build apps/admin → Cloudflare Pages
 npm run deploy:all      # edge + admin, in order
 ```
 
+### Mobile apps
+
+The APK is built **on GitHub**, not on a developer machine — no EAS account and no
+Android Studio required.
+
+| Workflow | Trigger | Output |
+|---|---|---|
+| `mobile-android.yml` | push to `master` touching `mobile/**`, tag `v*`, or manual | `llwa-v<version>-release.apk` + `.sha256` |
+| `mobile-ios.yml` | manual | `llwa-v<version>-unsigned.ipa` + `.sha256` |
+
+`mobile/android` and `mobile/ios` are **gitignored** (generated). CI runs
+`expo prebuild` from `app.json` on every build, so the native project is always
+reproduced from source and can never drift from a hand-edited local folder.
+
+Cut a release with the APK attached:
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+The workflow builds the APK, uploads it as an artifact, and attaches it to a GitHub
+Release for that tag.
+
+**iOS signing.** Without an Apple Developer certificate no tool can produce an
+installable `.ipa`; the workflow produces an unsigned archive and says so. To sign,
+add `IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64` and
+`IOS_TEAM_ID` as repository secrets and enable the signing steps.
+
+**Android signing.** The release APK is currently signed with the generated debug
+keystore (Expo's default), which installs fine on any device but **cannot** be
+uploaded to a store. Before publishing to Bazaar/Myket, generate a real keystore,
+store it as a secret, and wire it into `android/app/build.gradle`.
+
 ---
 
 ## Testing
