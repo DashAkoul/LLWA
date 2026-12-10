@@ -176,7 +176,7 @@ export default function SignInScreen() {
                 style={({ pressed }) => ({
                   height: 54,
                   borderRadius: 14,
-                  backgroundColor: '#ffffff',
+                  backgroundColor: colors.inverseSurface,
                   borderWidth: 1,
                   borderColor: colors.border,
                   flexDirection: 'row',
@@ -189,9 +189,9 @@ export default function SignInScreen() {
                 <Ionicons
                   name={isGoogle ? 'logo-google' : 'flash-outline'}
                   size={20}
-                  color={isGoogle ? '#4285F4' : colors.accent}
+                  color={isGoogle ? '#4285F4' : colors.onInverseSurface}
                 />
-                <AppText variant="bodyLg" weight="700" style={{ color: '#111827' }}>
+                <AppText variant="bodyLg" weight="700" style={{ color: colors.onInverseSurface }}>
                   {loading ? t('mobile.auth.signingIn') : label}
                 </AppText>
               </Pressable>

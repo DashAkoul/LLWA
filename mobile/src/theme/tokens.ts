@@ -1,8 +1,14 @@
 /**
  * Design tokens — LLWA mobile.
  *
- * همان پالت وب (brand-500 = #327DFF) ولی به‌صورت آبجکت‌های تایپ‌شده، چون
- * React Native کلاس Tailwind ندارد و `StyleSheet` فقط مقدار ثابت می‌پذیرد.
+ * منبع حقیقت: `UI/7.md` (هویت بصری برند) + صفحات HTML در `UI/`.
+ *
+ * خلاصهٔ زبان بصری:
+ *   • بوم اُبسیدیَن تیره (#0B0C10) با لایه‌های تونال (#161821 → #1C1F2A).
+ *   • اکسنت کهربایی گرم (#D97706 در روشن، #FBBF24 در تاریک).
+ *   • کارت‌های کنتراست سفید خالص (#FFFFFF) برای برجسته‌سازی ثانویه.
+ *   • گوشه‌های ۲۰–۲۴ برای کارت و دکمه‌های قرصی‌شکل (pill).
+ *   • ریتم ۴/۸ پیکسلی، حاشیهٔ صفحه ۲۰.
  *
  * ⚠️ هر رنگ در دو نسخه (light/dark) تعریف شده. هیچ‌جا رنگ را هارد‌کد نکن؛
  * از `useTheme()` بگیر تا تم روشن/تاریک خودکار درست بماند.
@@ -15,8 +21,10 @@ export interface ThemeColors {
   bg: string;
   /** پس‌زمینهٔ ثانویه (کارت‌های کم‌رنگ، ردیف‌های لیست) */
   bgSecondary: string;
-  /** کارت سفید/تیره روی پس‌زمینه */
+  /** کارت روی پس‌زمینه */
   card: string;
+  /** کارت یک پله بالاتر از `card` — برای سلسله‌مراتب عمق */
+  cardElevated: string;
   /** خط جداکننده */
   border: string;
   /** متن اصلی */
@@ -29,10 +37,14 @@ export interface ThemeColors {
   accent: string;
   /** متن روی رنگ برند */
   accentText: string;
-  /** تینت روشن برند (۶٪) برای آیتم انتخاب‌شده */
+  /** تینت ملایم برند برای آیتم انتخاب‌شده */
   accentSoft: string;
   /** حاشیهٔ آیتم انتخاب‌شده */
   accentRing: string;
+  /** سطح کنتراست معکوس (کارت سفید روی بوم تیره) */
+  inverseSurface: string;
+  /** متن روی `inverseSurface` */
+  onInverseSurface: string;
   success: string;
   successSoft: string;
   successText: string;
@@ -46,57 +58,72 @@ export interface ThemeColors {
   overlay: string;
 }
 
+/**
+ * تم روشن — بوم اسلیت روشن با اکسنت کهربایی.
+ * (برند پیش‌فرض تیره است؛ این نسخه برای دستگاه‌هایی است که کاربر
+ * صریحاً تم روشن را انتخاب کند.)
+ */
 const light: ThemeColors = {
-  bg: '#ffffff',
-  bgSecondary: '#f4f4f5',
-  card: '#ffffff',
-  border: '#e4e4e7',
-  text: '#0f172a',
-  textHint: '#71717a',
-  textMuted: '#a1a1aa',
-  accent: '#327dff',
-  accentText: '#ffffff',
-  accentSoft: 'rgba(50,125,255,0.08)',
-  accentRing: 'rgba(50,125,255,0.35)',
-  success: '#16a34a',
-  successSoft: '#dcfce7',
-  successText: '#052e16',
-  warning: '#d97706',
-  warningSoft: '#fef3c7',
-  warningText: '#451a03',
-  danger: '#dc2626',
-  dangerSoft: '#fee2e2',
-  dangerText: '#4c0519',
-  overlay: 'rgba(9,9,11,0.45)',
+  bg: '#F8FAFC',
+  bgSecondary: '#F1F5F9',
+  card: '#FFFFFF',
+  cardElevated: '#FFFFFF',
+  border: '#CBD5E1',
+  text: '#0B0C10',
+  textHint: '#475569',
+  textMuted: '#64748B',
+  accent: '#D97706',
+  accentText: '#FFFFFF',
+  accentSoft: 'rgba(217,119,6,0.10)',
+  accentRing: 'rgba(217,119,6,0.38)',
+  inverseSurface: '#0B0C10',
+  onInverseSurface: '#F8FAFC',
+  success: '#16A34A',
+  successSoft: '#DCFCE7',
+  successText: '#052E16',
+  warning: '#D97706',
+  warningSoft: '#FEF3C7',
+  warningText: '#451A03',
+  danger: '#DC2626',
+  dangerSoft: '#FEE2E2',
+  dangerText: '#991B1B',
+  overlay: 'rgba(11,12,16,0.45)',
 };
 
+/**
+ * تم تاریک — تم پیش‌فرض برند.
+ * مقادیر عیناً از `UI/7.md` §Colors → `dark`.
+ */
 const dark: ThemeColors = {
-  bg: '#0f0f10',
-  bgSecondary: '#1a1a1d',
-  card: '#18181b',
-  border: '#2e2e33',
-  text: '#f4f4f5',
-  textHint: '#a1a1aa',
-  textMuted: '#71717a',
-  accent: '#3b82f6',
-  accentText: '#ffffff',
-  accentSoft: 'rgba(59,130,246,0.16)',
-  accentRing: 'rgba(59,130,246,0.45)',
-  success: '#22c55e',
+  bg: '#0B0C10',
+  bgSecondary: '#161821',
+  card: '#1C1F2A',
+  cardElevated: '#252936',
+  border: '#262A36',
+  text: '#F4F5F7',
+  textHint: '#A1A7B8',
+  textMuted: '#7E8596',
+  accent: '#FBBF24',
+  accentText: '#0B0C10',
+  accentSoft: 'rgba(251,191,36,0.14)',
+  accentRing: 'rgba(251,191,36,0.45)',
+  inverseSurface: '#FFFFFF',
+  onInverseSurface: '#0B0C10',
+  success: '#22C55E',
   successSoft: 'rgba(34,197,94,0.16)',
-  successText: '#dcfce7',
-  warning: '#f59e0b',
+  successText: '#DCFCE7',
+  warning: '#F59E0B',
   warningSoft: 'rgba(245,158,11,0.16)',
-  warningText: '#fef3c7',
-  danger: '#f87171',
+  warningText: '#FEF3C7',
+  danger: '#F87171',
   dangerSoft: 'rgba(248,113,113,0.16)',
-  dangerText: '#fee2e2',
-  overlay: 'rgba(0,0,0,0.6)',
+  dangerText: '#FEE2E2',
+  overlay: 'rgba(0,0,0,0.62)',
 };
 
 export const palettes: Record<ColorScheme, ThemeColors> = { light, dark };
 
-/** فاصله‌ها — مضرب ۴ */
+/** فاصله‌ها — ریتم ۴/۸ پیکسلی برند */
 export const space = {
   xs: 4,
   sm: 8,
@@ -105,18 +132,24 @@ export const space = {
   xl: 20,
   xxl: 24,
   xxxl: 32,
+  /** فاصلهٔ بین بخش‌های اصلی صفحه */
+  section: 40,
 } as const;
 
-/** شعاع گوشه‌ها */
+/** شعاع گوشه‌ها — `UI/7.md` §Shapes */
 export const radius = {
   sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  /** ورودی‌های فرم */
+  md: 14,
+  /** کارت‌های اصلی */
+  lg: 20,
+  /** شیت‌ها و کارت‌های برجسته */
+  xl: 24,
+  /** دکمه‌ها، بج‌ها و داک ناوبری */
   pill: 999,
 } as const;
 
-/** اندازهٔ فونت — مقیاس تایپوگرافی */
+/** اندازهٔ فونت — مقیاس تایپوگرافی برند (وزیرمتن) */
 export const font = {
   /** ۱۱ — برچسب ریز */
   tiny: 11,
@@ -132,17 +165,22 @@ export const font = {
   title: 20,
   /** ۲۴ — تیتر صفحه */
   h2: 24,
-  /** ۳۰ — تیتر اصلی */
-  h1: 30,
-  /** ۴۰ — عدد بزرگ آماری */
-  display: 40,
+  /** ۲۸ — تیتر اصلی موبایل (display-lg-mobile) */
+  h1: 28,
+  /** ۳۶ — عدد بزرگ آماری (display-lg) */
+  display: 36,
 } as const;
 
-/** سایهٔ کارت — در تم تاریک سایه بی‌اثر است، پس حاشیه جای آن را می‌گیرد */
+/**
+ * سایهٔ کارت.
+ *
+ * در تم تاریک سایه عملاً دیده نمی‌شود؛ برند عمق را با **لایه‌های تونال**
+ * می‌سازد، پس آن‌جا حاشیه و `cardElevated` جای سایه را می‌گیرد.
+ */
 export function cardShadow(scheme: ColorScheme) {
   if (scheme === 'dark') return {};
   return {
-    shadowColor: '#0f172a',
+    shadowColor: '#0B0C10',
     shadowOpacity: 0.06,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },

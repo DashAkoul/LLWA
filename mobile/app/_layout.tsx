@@ -71,9 +71,12 @@ export default function RootLayout() {
   }, []);
 
   if (!i18nReady) {
+    // ⚠️ این فریم **قبل از** ThemeProvider رندر می‌شود، پس نمی‌تواند از
+    // `useTheme()` بخواند. رنگ‌ها عمداً ثابت و برابر بوم برند هستند تا
+    // اولین قابِ اپ سفید نزند (`UI/7.md`: bg #0B0C10، accent #FBBF24).
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff' }}>
-        <ActivityIndicator size="large" color="#327dff" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0B0C10' }}>
+        <ActivityIndicator size="large" color="#FBBF24" />
       </View>
     );
   }

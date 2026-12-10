@@ -262,7 +262,8 @@ export function Button({
       style={({ pressed }) => [
         {
           height: heights[size],
-          borderRadius: radius.md,
+          // برند: دکمه‌های اصلی قرصی‌شکل‌اند (`UI/7.md` §Shapes)
+          borderRadius: radius.pill,
           backgroundColor: bg,
           alignItems: 'center',
           justifyContent: 'center',

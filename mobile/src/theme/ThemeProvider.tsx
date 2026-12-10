@@ -36,7 +36,13 @@ const ThemeContext = createContext<Theme | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const system = useSystemColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>('system');
+  /**
+   * ⚠️ پیش‌فرض **تاریک** است، نه «پیروی از سیستم».
+   * هویت بصری برند (`UI/7.md`) یک تم تاریک با بوم اُبسیدیَن است؛ اگر
+   * پیش‌فرض «system» باشد، روی دستگاه‌های روشن اپ با تم روشن باز می‌شود
+   * و برند اصلاً دیده نمی‌شود. کاربر می‌تواند در تنظیمات عوض کند.
+   */
+  const [mode, setModeState] = useState<ThemeMode>('dark');
 
   // تم ذخیره‌شده را در اولین رندر بخوان
   useEffect(() => {
