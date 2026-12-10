@@ -1,0 +1,308 @@
+<!DOCTYPE html><html lang="fa" dir="rtl" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تنظیمات — LLWA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97706',
+        'success': '#22C55E',
+        'warning': '#F59E0B',
+        'light-primary': '#111318',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D97706',
+        'light-on-primary-container': '#0B0C10',
+        'light-secondary': '#D97706',
+        'light-on-secondary': '#2A2A2A',
+        'light-secondary-container': '#FEF3C7',
+        'light-on-secondary-container': '#78350F',
+        'light-tertiary': '#1E293B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0B0C10',
+        'light-surface': '#F8FAFC',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-surface-container-highest': '#94A3B8',
+        'light-on-surface': '#0B0C10',
+        'light-surface-variant': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'light-inverse-surface': '#0B0C10',
+        'light-inverse-on-surface': '#F8FAFC',
+        'dark-primary': '#FBBF24',
+        'dark-on-primary': '#0B0C10',
+        'dark-primary-container': '#F59E0B',
+        'dark-on-primary-container': '#0B0C10',
+        'dark-secondary': '#FBBF24',
+        'dark-on-secondary': '#0B0C10',
+        'dark-secondary-container': '#2A2310',
+        'dark-on-secondary-container': '#FFD966',
+        'dark-tertiary': '#FFFFFF',
+        'dark-on-tertiary': '#0B0C10',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0B0C10',
+        'dark-on-background': '#F4F5F7',
+        'dark-surface': '#0B0C10',
+        'dark-surface-dim': '#07080B',
+        'dark-surface-bright': '#1F222C',
+        'dark-surface-container-lowest': '#12141B',
+        'dark-surface-container-low': '#161821',
+        'dark-surface-container': '#1C1F2A',
+        'dark-surface-container-high': '#252936',
+        'dark-surface-container-highest': '#2F3443',
+        'dark-on-surface': '#F4F5F7',
+        'dark-surface-variant': '#252936',
+        'dark-on-surface-variant': '#A1A7B8',
+        'dark-outline': '#7E8596',
+        'dark-outline-variant': '#262A36',
+        'dark-inverse-surface': '#FFFFFF',
+        'dark-inverse-on-surface': '#0B0C10',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Vazirmatn"', 'sans-serif'],
+        'headline': ['"Vazirmatn"', 'sans-serif'],
+        'title': ['"Vazirmatn"', 'sans-serif'],
+        'body': ['"Vazirmatn"', 'sans-serif'],
+        'label': ['"Vazirmatn"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .gold-pill-depth { background: linear-gradient(108deg, #F59E0B 0%, #FFD447 50%, #EA8C00 100%); border: 1px solid rgba(255, 224, 102, 0.4); box-shadow: inset 0 1px 1px rgba(255, 248, 214, 0.7), inset 0 -1px 3px rgba(146, 64, 14, 0.28), 0 6px 14px -4px rgba(245, 158, 11, 0.32); }
+    .dark-card-depth { background: linear-gradient(155deg, #1B1E28 0%, #12141C 58%, #0D0F14 100%); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 16px 32px -12px rgba(0, 0, 0, 0.75), 0 4px 12px -2px rgba(0, 0, 0, 0.5); }
+    .dark-pill-depth { background: linear-gradient(180deg, #1E222D 0%, #101218 100%); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 2px rgba(0, 0, 0, 0.65), 0 4px 10px -2px rgba(0, 0, 0, 0.55); }
+    .dark-nav-depth { background: linear-gradient(180deg, rgba(28, 31, 41, 0.95) 0%, rgba(15, 17, 23, 0.98) 100%); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 38px -8px rgba(0, 0, 0, 0.85); }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] max-w-md mx-auto bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- App Shell Header (Identical to Home & Status) -->
+    <header class="px-page-margin pt-gutter-md pb-gutter-sm flex items-center justify-between bg-dark-surface sticky top-0 z-10">
+      <div class="flex items-center gap-gutter-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAvAE7ugKpI_lt1RnNzHdj4Tglp7vBaggCl7JHLLuZ-Ql28KahaGr6YU1Dz2979HEYS6UBEJkvyPFz-UpXOVKdp0S43z5mUjjchZvSTP4kvCuNo1-U5WWCj6w7F0DyIiNFCojcLoz78uZeNQ5ivX6c5Z--X1IkEslFgwj5uRyK1LOWjN7vw_bOyZeWjB7-pnOuoksmLMdL6esP2MOk7PV3-72Ab4tEj2ynwBg0XLBKolHUH6sI1fK8CGcc" alt="LLWA" class="w-9 h-9 rounded-sm object-cover shrink-0">
+        <div class="flex flex-col">
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-dark-primary leading-none">LLWA</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">EN · B1</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="mono-sm" class="px-gutter-md py-gutter-xs rounded-full dark-pill-depth text-dark-primary font-mono text-mono-sm tabular-nums">14D STREAK</span>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="اعلان‌ها" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full dark-pill-depth text-dark-on-surface hover:opacity-90">
+          <span class="material-symbols-outlined text-title-md">notifications</span>
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="اعلان جدید" class="absolute top-2 left-2 inline-block w-2 h-2 rounded-full bg-dark-primary"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Settings Content -->
+    <main class="px-page-margin py-gutter-md pb-28 flex-1 flex flex-col gap-gutter-lg">
+
+      <!-- Page Heading -->
+      <section class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-primary">پیکربندی حساب</span>
+        <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-dark-on-surface">تنظیمات</h1>
+      </section>
+
+      <!-- Language & Learning Goal -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="زبان و هدف یادگیری">
+        <h2 data-design-text-token="title-md" class="font-headline text-title-md text-dark-on-surface">زبان و هدف یادگیری</h2>
+
+        <div class="rounded-xl dark-card-depth divide-y divide-dark-outline-variant">
+          <button type="button" class="w-full p-gutter-md flex items-center justify-between gap-gutter-md text-right hover:bg-dark-surface-container">
+            <div class="flex items-center gap-gutter-md">
+              <span class="w-9 h-9 rounded-full bg-dark-surface-container text-dark-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md">language</span>
+              </span>
+              <div class="flex flex-col">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">تغییر زبان رابط کاربری</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">فارسی (RTL)</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-dark-on-surface-variant">chevron_left</span>
+          </button>
+
+          <button type="button" class="w-full p-gutter-md flex items-center justify-between gap-gutter-md text-right hover:bg-dark-surface-container">
+            <div class="flex items-center gap-gutter-md">
+              <span class="w-9 h-9 rounded-full bg-dark-surface-container text-dark-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md">flag</span>
+              </span>
+              <div class="flex flex-col">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">تغییر هدف یادگیری</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">آمادگی مصاحبه کاری · ۲۰ دقیقه روزانه</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-dark-on-surface-variant">chevron_left</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Notification Settings (تنظیمات نوتیفیکیشن) -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="تنظیمات نوتیفیکیشن">
+        <h2 data-design-text-token="title-md" class="font-headline text-title-md text-dark-on-surface">تنظیمات نوتیفیکیشن</h2>
+
+        <div class="rounded-xl dark-card-depth divide-y divide-dark-outline-variant">
+          <label class="p-gutter-md flex items-center justify-between gap-gutter-md cursor-pointer">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">یادآور تمرین روزانه</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">ارسال هشدار در ساعت ۲۱:۰۰</span>
+            </div>
+            <input type="checkbox" checked class="w-5 h-5 rounded text-dark-primary bg-dark-surface-container border-dark-outline-variant focus:ring-0">
+          </label>
+
+          <label class="p-gutter-md flex items-center justify-between gap-gutter-md cursor-pointer">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">گزارش پیشرفت هفتگی</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">خلاصه عملکرد چهار مهارت در پایان هفته</span>
+            </div>
+            <input type="checkbox" checked class="w-5 h-5 rounded text-dark-primary bg-dark-surface-container border-dark-outline-variant focus:ring-0">
+          </label>
+
+          <label class="p-gutter-md flex items-center justify-between gap-gutter-md cursor-pointer">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">اطلاع‌رسانی دوره‌ها و پیشنهادها</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">تخفیف‌ها و بسته‌های آموزشی جدید</span>
+            </div>
+            <input type="checkbox" class="w-5 h-5 rounded text-dark-primary bg-dark-surface-container border-dark-outline-variant focus:ring-0">
+          </label>
+        </div>
+      </section>
+
+      <!-- Legal & Privacy (سیاست حریم خصوصی و شرایط استفاده) -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="قوانین و حریم خصوصی">
+        <h2 data-design-text-token="title-md" class="font-headline text-title-md text-dark-on-surface">قوانین و حریم خصوصی</h2>
+
+        <div class="rounded-xl dark-card-depth divide-y divide-dark-outline-variant">
+          <a href="#" class="p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-dark-surface-container">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">سیاست حریم خصوصی</span>
+            <span class="material-symbols-outlined text-dark-on-surface-variant">chevron_left</span>
+          </a>
+          <a href="#" class="p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-dark-surface-container">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">شرایط استفاده</span>
+            <span class="material-symbols-outlined text-dark-on-surface-variant">chevron_left</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- One-Click Full Account Deletion & Data Wipe (Isolated at bottom) -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="حذف حساب کاربری">
+        <article class="p-gutter-lg rounded-xl bg-dark-error-container border border-dark-error flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-dark-on-error-container">حذف کامل حساب کاربری و داده‌ها</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-dark-on-error-container text-pretty">
+              با یک کلیک، حساب کاربری، تاریخچه تمرین‌ها و تمام داده‌های شما برای همیشه پاک‌سازی می‌شوند.
+            </p>
+          </div>
+
+          <button id="wipe-btn" data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-dark-error text-dark-on-error font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md">delete_forever</span>
+            <span id="wipe-btn-label" data-design-text-token="label-lg">حذف یک‌کلیکی حساب و داده‌ها</span>
+          </button>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Floating Pill Bottom Navigation Bar (Icon-only; RTL order from right: تنظیمات، آموزش، خانه، وضعیت، پروفایل) -->
+    <div class="fixed bottom-4 left-0 right-0 max-w-md mx-auto px-page-margin z-20">
+      <nav aria-label="ناوبری اصلی" class="dark-nav-depth rounded-full p-gutter-xs grid grid-cols-5 items-center">
+        <a href="#" aria-current="page" aria-label="تنظیمات" class="flex items-center justify-center py-gutter-sm rounded-full gold-pill-depth text-dark-on-primary">
+          <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;">tune</span>
+        </a>
+        <a href="#" aria-label="آموزش" class="flex items-center justify-center py-gutter-sm rounded-full text-dark-on-surface-variant hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-headline-md">menu_book</span>
+        </a>
+        <a href="#" aria-label="خانه" class="flex items-center justify-center py-gutter-sm rounded-full text-dark-on-surface-variant hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-headline-md">home</span>
+        </a>
+        <a href="#" aria-label="وضعیت" class="flex items-center justify-center py-gutter-sm rounded-full text-dark-on-surface-variant hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-headline-md">monitoring</span>
+        </a>
+        <a href="#" aria-label="پروفایل" class="flex items-center justify-center py-gutter-sm rounded-full text-dark-on-surface-variant hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-headline-md">person</span>
+        </a>
+      </nav>
+    </div>
+
+  </div>
+
+  <script>
+    document.getElementById('wipe-btn').addEventListener('click', () => {
+      document.getElementById('wipe-btn-label').textContent = 'حساب و تمام داده‌ها پاک‌سازی شد';
+    });
+  </script>
+
+
+</body></html>

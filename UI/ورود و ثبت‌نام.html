@@ -1,0 +1,283 @@
+<!DOCTYPE html><html lang="fa" dir="rtl" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ورود و ثبت‌نام — LLWA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97706',
+        'success': '#22C55E',
+        'warning': '#F59E0B',
+        'light-primary': '#111318',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D97706',
+        'light-on-primary-container': '#0B0C10',
+        'light-secondary': '#D97706',
+        'light-on-secondary': '#2A2A2A',
+        'light-secondary-container': '#FEF3C7',
+        'light-on-secondary-container': '#78350F',
+        'light-tertiary': '#1E293B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0B0C10',
+        'light-surface': '#F8FAFC',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-surface-container-highest': '#94A3B8',
+        'light-on-surface': '#0B0C10',
+        'light-surface-variant': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'light-inverse-surface': '#0B0C10',
+        'light-inverse-on-surface': '#F8FAFC',
+        'dark-primary': '#FBBF24',
+        'dark-on-primary': '#0B0C10',
+        'dark-primary-container': '#F59E0B',
+        'dark-on-primary-container': '#0B0C10',
+        'dark-secondary': '#FBBF24',
+        'dark-on-secondary': '#0B0C10',
+        'dark-secondary-container': '#2A2310',
+        'dark-on-secondary-container': '#FFD966',
+        'dark-tertiary': '#FFFFFF',
+        'dark-on-tertiary': '#0B0C10',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0B0C10',
+        'dark-on-background': '#F4F5F7',
+        'dark-surface': '#0B0C10',
+        'dark-surface-dim': '#07080B',
+        'dark-surface-bright': '#1F222C',
+        'dark-surface-container-lowest': '#12141B',
+        'dark-surface-container-low': '#161821',
+        'dark-surface-container': '#1C1F2A',
+        'dark-surface-container-high': '#252936',
+        'dark-surface-container-highest': '#2F3443',
+        'dark-on-surface': '#F4F5F7',
+        'dark-surface-variant': '#252936',
+        'dark-on-surface-variant': '#A1A7B8',
+        'dark-outline': '#7E8596',
+        'dark-outline-variant': '#262A36',
+        'dark-inverse-surface': '#FFFFFF',
+        'dark-inverse-on-surface': '#0B0C10',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Vazirmatn"', 'sans-serif'],
+        'headline': ['"Vazirmatn"', 'sans-serif'],
+        'title': ['"Vazirmatn"', 'sans-serif'],
+        'body': ['"Vazirmatn"', 'sans-serif'],
+        'label': ['"Vazirmatn"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .gold-pill-depth { background: linear-gradient(108deg, #F59E0B 0%, #FFD447 50%, #EA8C00 100%); border: 1px solid rgba(255, 224, 102, 0.4); box-shadow: inset 0 1px 1px rgba(255, 248, 214, 0.7), inset 0 -1px 3px rgba(146, 64, 14, 0.28), 0 6px 14px -4px rgba(245, 158, 11, 0.32); }
+    .dark-card-depth { background: linear-gradient(155deg, #1B1E28 0%, #12141C 58%, #0D0F14 100%); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 16px 32px -12px rgba(0, 0, 0, 0.75), 0 4px 12px -2px rgba(0, 0, 0, 0.5); }
+    .dark-pill-depth { background: linear-gradient(180deg, #1E222D 0%, #101218 100%); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 2px rgba(0, 0, 0, 0.65), 0 4px 10px -2px rgba(0, 0, 0, 0.55); }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] max-w-md mx-auto bg-dark-surface flex flex-col justify-between p-page-margin" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Brand Header -->
+    <header class="pt-gutter-md pb-gutter-md flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAvAE7ugKpI_lt1RnNzHdj4Tglp7vBaggCl7JHLLuZ-Ql28KahaGr6YU1Dz2979HEYS6UBEJkvyPFz-UpXOVKdp0S43z5mUjjchZvSTP4kvCuNo1-U5WWCj6w7F0DyIiNFCojcLoz78uZeNQ5ivX6c5Z--X1IkEslFgwj5uRyK1LOWjN7vw_bOyZeWjB7-pnOuoksmLMdL6esP2MOk7PV3-72Ab4tEj2ynwBg0XLBKolHUH6sI1fK8CGcc" alt="LLWA" class="w-9 h-9 rounded-sm object-cover shrink-0">
+        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-dark-primary">LLWA</span>
+      </div>
+      <span data-design-text-token="mono-sm" class="px-gutter-md py-gutter-xs rounded-full dark-pill-depth text-dark-on-surface-variant font-mono text-mono-sm tabular-nums">STUDIO · v2.4</span>
+    </header>
+
+    <!-- Main Auth Content -->
+    <main class="my-auto py-gutter-lg flex flex-col gap-gutter-lg">
+      <div class="flex flex-col gap-gutter-sm">
+        <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-dark-on-surface text-balance">شروع هوشمند یادگیری</h1>
+        <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant text-pretty">با حساب خود وارد شوید. در اولین ورود، مسیر یادگیری شخصی‌سازی‌شده برای شما ساخته می‌شود.</p>
+      </div>
+
+      <!-- Primary Method: Phone Number (Rendered dynamically when enabled by admin) -->
+      <section id="auth-methods-container" class="flex flex-col gap-gutter-md">
+        <form id="phone-auth-form" class="p-gutter-lg rounded-xl dark-card-depth flex flex-col gap-gutter-md">
+          <!-- COMPONENT: input-field-icon -->
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface">شماره موبایل</span>
+            <div class="relative flex items-center">
+              <span class="material-symbols-outlined absolute right-3 text-dark-primary text-title-md" aria-hidden="true">smartphone</span>
+              <input id="phone-input" type="tel" placeholder="0912 345 6789" inputmode="numeric" dir="ltr" class="w-full pr-10 pl-gutter-md py-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface placeholder:text-dark-on-surface-variant font-mono text-mono-md text-left tabular-nums focus:border-dark-primary focus:ring-0">
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">کد تایید یک‌بارمصرف پیامک می‌شود.</span>
+          </label>
+
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full gold-pill-depth text-dark-on-primary font-label text-label-lg hover:bg-dark-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
+            <span data-design-text-token="label-lg">دریافت کد تایید</span>
+          </button>
+        </form>
+
+        <!-- Divider -->
+        <div id="oauth-divider" class="flex items-center gap-gutter-md py-gutter-xs">
+          <div class="flex-1 h-px bg-dark-outline-variant"></div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">یا ورود با روش‌های فعال</span>
+          <div class="flex-1 h-px bg-dark-outline-variant"></div>
+        </div>
+
+        <!-- Enabled Alternative Auth Methods (Admin-controlled: disabled methods are never rendered) -->
+        <div id="secondary-methods" class="grid grid-cols-1 gap-gutter-sm">
+          <!-- Rendered by AUTH_CONFIG -->
+        </div>
+      </section>
+
+      <!-- Route Feedback Banner (interactive demo of first-time vs returning routing) -->
+      <div id="route-feedback" class="hidden p-gutter-md rounded-xl bg-dark-inverse-surface text-dark-inverse-on-surface flex items-center justify-between gap-gutter-sm">
+        <div class="flex flex-col gap-gutter-xs">
+          <span id="route-title" data-design-text-token="label-lg" class="font-label text-label-lg">ورود موفق</span>
+          <span id="route-desc" data-design-text-token="body-md" class="font-body text-body-md">در حال انتقال به صفحه راه‌اندازی...</span>
+        </div>
+        <span class="w-9 h-9 rounded-full gold-pill-depth text-dark-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-md">arrow_back</span>
+        </span>
+      </div>
+    </main>
+
+    <!-- Footer Legal Notice -->
+    <footer class="pt-gutter-md border-t border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+      <p data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">
+        ورود به معنای پذیرش شرایط استفاده و حریم خصوصی است.
+      </p>
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-primary">RTL · FA</span>
+    </footer>
+
+  </div>
+
+  <script>
+    // Admin-controlled login method flags: disabled methods (e.g. google: false) are never shown to the user.
+    const AUTH_CONFIG = {
+      phone: true,
+      email: true,
+      apple: true,
+      google: false
+    };
+
+    const SECONDARY_METHODS = [
+      { key: 'email', label: 'ورود با ایمیل', icon: 'mail' },
+      { key: 'apple', label: 'ورود با اپل (Apple)', icon: 'laptop_mac' },
+      { key: 'google', label: 'ورود با گوگل', icon: 'public' }
+    ];
+
+    const secondaryContainer = document.getElementById('secondary-methods');
+    const phoneForm = document.getElementById('phone-auth-form');
+    const oauthDivider = document.getElementById('oauth-divider');
+
+    if (!AUTH_CONFIG.phone && phoneForm) {
+      phoneForm.classList.add('hidden');
+      oauthDivider.classList.add('hidden');
+    }
+
+    const enabledSecondary = SECONDARY_METHODS.filter(m => AUTH_CONFIG[m.key]);
+    if (enabledSecondary.length === 0) {
+      oauthDivider.classList.add('hidden');
+    } else {
+      enabledSecondary.forEach(method => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('data-component-id', 'button-with-icon');
+        btn.setAttribute('data-component-type', 'button');
+        btn.setAttribute('data-component-variant', 'with-icon');
+        btn.className = 'w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-md rounded-full dark-pill-depth text-dark-on-surface font-label text-label-lg hover:opacity-90';
+        btn.innerHTML = `<span class="material-symbols-outlined text-dark-primary text-title-md" aria-hidden="true">${method.icon}</span><span data-design-text-token="label-lg">${method.label}</span>`;
+        btn.addEventListener('click', () => handleAuthSuccess(true));
+        secondaryContainer.appendChild(btn);
+      });
+    }
+
+    function handleAuthSuccess(isFirstLogin) {
+      const box = document.getElementById('route-feedback');
+      const title = document.getElementById('route-title');
+      const desc = document.getElementById('route-desc');
+      box.classList.remove('hidden');
+      if (isFirstLogin) {
+        title.textContent = 'اولین ورود شناسایی شد';
+        desc.textContent = 'انتقال خودکار به صفحه راه‌اندازی گام‌به‌گام...';
+      } else {
+        title.textContent = 'خوش آمدید';
+        desc.textContent = 'انتقال مستقیم به صفحه اصلی (خانه)...';
+      }
+    }
+
+    phoneForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = document.getElementById('phone-input').value.trim();
+      handleAuthSuccess(val.length === 0 || val.endsWith('1'));
+    });
+  </script>
+
+
+</body></html>
