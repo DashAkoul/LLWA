@@ -43,7 +43,9 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # ⚠️ به‌جای `ubuntu-latest` (که اکنون 26.04 است) روی 24.04 قفل می‌کنیم:
+    # ابزار اندروید روی ایمیج تازه ناقص است و بیلد بی‌دلیل می‌شکند.
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
       - name: Checkout
@@ -63,8 +65,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # ⚠️ از `android-actions/setup-android` استفاده نمی‌کنیم:
+      # روی ایمیج فعلی رانر با «Failed to find package 'tools'» می‌شکند
+      # (بستهٔ `tools` از مخزن SDK حذف شده). ایمیج گیت‌هاب خودش SDK کامل
+      # دارد؛ فقط مسیرش را تأیید و مجوزها را می‌پذیریم.
+      - name: Android SDK (preinstalled)
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ ! -d "$SDK" ]; then
+            echo "✖ Android SDK پیدا نشد در $SDK" >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKM=$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          echo "sdkmanager: ${SDKM:-<none>}"
+          if [ -n "${SDKM:-}" ]; then
+            # Gradle برای دانلود خودکار NDK به مجوز پذیرفته‌شده نیاز دارد
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          fi
+          ls "$SDK/platforms" 2>/dev/null | tail -3 || true
 
       - name: Install dependencies
         working-directory: mobile
