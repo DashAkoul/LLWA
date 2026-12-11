@@ -1461,6 +1461,8 @@ export async function handleEvaluateFreeWrite(
   const { AiEngine, resolveProviderChain } = await import('../services/ai-engine');
   const providerRows = await r.listActiveAiProviders();
   const chain = await resolveProviderChain(providerRows, env, 'TEXT');
+  srLog('after provider chain');
+
   const engine = new AiEngine(env, chain, 'TEXT');
   if (!engine.hasAnyProvider) {
     return jsonError('INTERNAL_ERROR', 'no AI provider', requestId, env, 502);
@@ -2409,14 +2411,17 @@ export async function runCycleGeneration(
   env: RequestContext['env'],
   userId: string,
   cycleNumber: number,
-  opts: { firstOnly?: boolean } = {}
+  opts: { firstOnly?: boolean; outlineOnly?: boolean } = {}
 ): Promise<{ ok: boolean; error?: string }> {
+  __srCount = 0;
   const r = repo(env);
 
   const user = await r.findUserById(userId);
+  srLog('after findUser');
   if (!user) return { ok: false, error: 'user not found' };
 
   const generating = await r.getGeneratingCycle(userId);
+  srLog('after getGeneratingCycle');
   if (!generating || generating.cycle_number !== cycleNumber) {
     return { ok: false, error: 'no matching GENERATING cycle' };
   }
@@ -2441,6 +2446,32 @@ export async function runCycleGeneration(
   // ⚠️ فقط providerهای TEXT (مِیگرشن ۰۰۱۱): مدل صوتی نباید در مسیر تولید
   // محتوا امتحان شود و برعکس.
   const chain = await resolveProviderChain(providerRows, env, 'TEXT');
+
+  /**
+   * ⚠️ fallback مستقیم از env: ردیف‌های پنل ادمین ممکن است کلید/مدل
+   * مصرف‌شده داشته باشند (۴۰۲/۴۲۹). کلید env معمولاً سالم است؛ با مدل
+   * `gemini-3.5-flash` اول امتحانش می‌کنیم تا یک provider خراب کل تولید
+   * را نخواباند. اگر env نداشت، رفتار قبلی دست‌نخورده است.
+   */
+  if (env.GEMINI_API_KEY) {
+    chain.unshift({
+      id: 'env-gemini',
+      label: 'Gemini (env)',
+      protocol: 'gemini',
+      vendor: 'gemini',
+      model: 'gemini-3.5-flash',
+      baseUrl: null,
+      apiKey: env.GEMINI_API_KEY,
+      temperature: null,
+      maxOutputTokens: null,
+      // ⚠️ اسکیمای درس بزرگ‌تر از سقف Gemini است و با responseSchema خطای
+      // 400 «too many states» می‌دهد. با false، اسکیما متنی در پرامپت می‌رود.
+      supportsJsonSchema: false,
+      kind: 'TEXT',
+    } as (typeof chain)[number]);
+  }
+
+  console.log('[gen] envKey', Boolean(env.GEMINI_API_KEY), 'chain', chain.map((p) => `${p.label}:${p.model}`).join(' | '));
   const engine = new AiEngine(env, chain, 'TEXT');
 
   if (!engine.hasAnyProvider) {
@@ -2460,6 +2491,7 @@ export async function runCycleGeneration(
   }
 
   const generationInput = await buildGenerationInput(r, user, cycleNumber);
+  srLog('after buildGenerationInput');
   if (!generationInput) {
     await markCycleFailed(r, generating.id, 'could not build generation input');
     return { ok: false, error: 'could not build generation input' };
@@ -2471,6 +2503,7 @@ export async function runCycleGeneration(
   // می‌شکست — یعنی هرگز موفق نمی‌شد و فقط سهمیهٔ AI را دو برابر می‌سوزاند.
   let mod = await runModularGeneration(env, r, engine, generating.id, generationInput, {
     firstOnly: opts.firstOnly,
+    outlineOnly: opts.outlineOnly,
   });
 
   // ── تلاش دوم (فقط در پس‌زمینه) ─────────────────────────────────
@@ -2676,7 +2709,7 @@ async function runModularGeneration(
   engine: AiEngine,
   cycleId: string,
   input: CycleGenerationInput,
-  opts: { firstOnly?: boolean } = {}
+  opts: { firstOnly?: boolean; outlineOnly?: boolean } = {}
 ): Promise<{ ok: boolean; error?: string }> {
   // واریانت چرخه: ۳ نسخه در گردش تا هم صرفه‌جویی کنیم هم درس‌ها یکسان نشوند
   /**
@@ -2691,6 +2724,7 @@ async function runModularGeneration(
   let outline = (await r.getCachedContent('CYCLE_OUTLINE', outlineKey)) as CycleOutline | null;
   let outlineModel = 'cache';
   let outlineMs = 0;
+  let outlineCached = Boolean(outline);
 
   if (!outline) {
     /**
@@ -2736,15 +2770,22 @@ async function runModularGeneration(
   }
 
   if (!outline) {
+    srLog('before generateOutline');
     const res = await engine.generateOutline(input);
+    srLog('after generateOutline');
     await recordAttempts(r, cycleId, res.attempts);
     if (!res.outline) {
-      return { ok: false, error: 'outline generation failed' };
+      // جزئیات شکست را در خودِ خطا بگذار تا از `generationError` دیده شود.
+      const detail = res.attempts
+        .map((a) => `${a.provider}/${a.model}/${a.phase}:${(a.error ?? 'no-json').slice(0, 100)}`)
+        .join(' | ');
+      return { ok: false, error: `outline generation failed: ${detail}` };
     }
     outline = res.outline;
     outlineModel = res.model;
     outlineMs = res.totalMs;
     await r.putCachedContent('CYCLE_OUTLINE', outlineKey, input.user.targetLanguage, outline);
+    outlineCached = true;
   }
 
   await r.persistCycleOutline(cycleId, outline, {
@@ -2752,6 +2793,16 @@ async function runModularGeneration(
     ms: outlineMs,
     input,
   });
+  srLog('after persistCycleOutline');
+
+  // outline را برای step بعدی هم کش کن (مسیر aiPlan قبلاً کش نمی‌کرد)
+  if (!outlineCached) {
+    await r.putCachedContent('CYCLE_OUTLINE', outlineKey, input.user.targetLanguage, outline);
+  }
+
+  // ⚠️ سقف subrequest کلادفلر (۵۰ در هر invocation) با outline + روز ۱
+  // همزمان پر می‌شد. ورک‌فلو این دو را در دو step جدا صدا می‌زند.
+  if (opts.outlineOnly) return { ok: true };
 
   // ── ۲. روز ۱ ─────────────────────────────────────────────────────
   const day1 = outline.days[0]!;
@@ -2761,7 +2812,10 @@ async function runModularGeneration(
     twoStage: twoStageEnabled(env),
   });
   if (!lesson1) {
-    return { ok: false, error: 'day-1 generation failed' };
+    return {
+      ok: false,
+      error: `day-1 generation failed: ${__lastLessonError || 'no attempts'}`,
+    };
   }
 
   await r.fillLessonContent(cycleId, 1, stampContentVersion(lesson1), 'AVAILABLE');
@@ -3432,7 +3486,12 @@ async function ensureLessonContent(
 
   const res = await engine.generateLesson(input, day, outline);
   await recordAttempts(r, cycleId, res.attempts);
-  if (!res.lesson) return null;
+  if (!res.lesson) {
+    __lastLessonError = res.attempts
+      .map((a) => `${a.provider}/${a.model}/${a.phase}:${(a.error ?? 'no-json').slice(0, 120)}`)
+      .join(' | ');
+    return null;
+  }
 
   // هم‌ترازی با کش سطح واژه قبل از ذخیره → محتوای کش‌شده هم ثابت است
   let aligned = await alignTermCards(r, input, res.lesson);
@@ -3812,10 +3871,12 @@ async function scheduleCycleGeneration(
   if (env.CYCLE_WORKFLOW) {
     try {
       await env.CYCLE_WORKFLOW.create({
-        userId,
-        cycleNumber,
-        firstOnly: false,
-        withAudio: Boolean(opts.withAudio && hasMediaStorage(env)),
+        params: {
+          userId,
+          cycleNumber,
+          firstOnly: false,
+          withAudio: Boolean(opts.withAudio && hasMediaStorage(env)),
+        },
       });
       return { via: 'workflow' };
     } catch (err) {
@@ -3849,6 +3910,18 @@ async function scheduleCycleGeneration(
 // ═════════════════════════════════════════════════════════════════════
 // Profile / onboarding / settings
 // ═════════════════════════════════════════════════════════════════════
+
+// ⚠️ شمارندهٔ موقت subrequest برای عیب‌یابی سقف ۵۰تایی پلن رایگان.
+let __srCount = 0;
+let __lastLessonError = '';
+const __srFetch = globalThis.fetch;
+globalThis.fetch = ((...args: Parameters<typeof fetch>) => {
+  __srCount += 1;
+  return __srFetch(...args);
+}) as typeof fetch;
+function srLog(phase: string): void {
+  console.log(`[sr] ${__srCount} ${phase}`);
+}
 
 export async function handleOnboarding(
   request: Request,

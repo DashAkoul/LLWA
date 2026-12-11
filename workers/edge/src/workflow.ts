@@ -54,7 +54,19 @@ export class CycleGenerationWorkflow extends WorkflowEntrypoint<
 
     // ── گام ۱: چرخه + outline + روز ۱ ────────────────────────────────
     // تنها بخشی که کاربر مستقیم منتظرش است؛ باید سریع تمام شود.
-    const first = await step.do('cycle-outline-and-day-1', async () => {
+    // ⚠️ دو step جدا، نه یکی: هر invocation کلادفلر سقف ~۵۰ subrequest
+    // دارد. outline (چند درج + یک فراخوانی AI) و روز ۱ (چند درج + AI)
+    // با هم از سقف رد می‌شدند و کل نمونه با
+    // «Too many subrequests» می‌مرد.
+    await step.do('cycle-outline', async () => {
+      const res = await runCycleGeneration(this.env, userId, cycleNumber, {
+        outlineOnly: true,
+      });
+      if (!res.ok) throw new Error(res.error ?? 'outline failed');
+      return res;
+    });
+
+    const first = await step.do('lesson-day-1', async () => {
       const res = await runCycleGeneration(this.env, userId, cycleNumber, {
         firstOnly: true,
       });

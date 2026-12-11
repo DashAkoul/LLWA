@@ -933,7 +933,9 @@ export class AiEngine {
      * است. قبلاً با ۲ provider، Gemini هرگز امتحان نمی‌شد و اگر رایگان‌ها
      * اشباع بودند، تولید قطعی شکست می‌خورد.
      */
-    const maxProviders = 5;
+    // ⚠️ پلن رایگان کلادفلر سقف ۵۰ subrequest در هر invocation دارد؛
+    // ۵ provider × ۲ تلاش (initial+repair) به‌تنهایی سقف را پر می‌کرد.
+    const maxProviders = 2;
 
     /**
      * سقف هر فراخوانی: خروجی‌های بزرگ (درس/اسکلت/داستان) زمان بیشتری
@@ -946,7 +948,9 @@ export class AiEngine {
       tag.startsWith('lesson-');
     // ۳۰ ثانیه: به‌اندازهٔ کافی برای خروجی بزرگ، و به‌اندازهٔ کافی کوتاه تا
     // provider کند، نوبت بقیه را نگیرد.
-    const perCallTimeout = bigOutput ? 30_000 : 15_000;
+    // درس کامل با اسکیمای متنی (Gemini) گاهی بیش از ۳۰ ثانیه طول می‌کشد؛
+    // با ۳۰ ثانیه، fetch abort می‌شد و تولید همیشه شکست می‌خورد.
+    const perCallTimeout = bigOutput ? 90_000 : 20_000;
 
     for (const provider of this.providers.slice(0, maxProviders)) {
       if (Date.now() - started > deadlineMs) break;
@@ -981,6 +985,16 @@ export class AiEngine {
       }
     }
 
+    // ⚠️ عیب‌یابی: بدون این لاگ، شکست زنجیره فقط «outline generation failed»
+    // دیده می‌شد و معلوم نبود کدام provider/مدل و با چه خطایی رد شده.
+    if (attempts.length > 0) {
+      console.warn(
+        `[ai] ${tag} failed: ` +
+          attempts
+            .map((a) => `${a.provider}/${a.model}/${a.phase}:${a.ok ? 'ok' : (a.error ?? 'failed').slice(0, 120)}`)
+            .join(' || ')
+      );
+    }
     return { value: null, attempts, model: 'none', totalMs: Date.now() - started };
   }
 
@@ -1515,6 +1529,8 @@ function pedagogyBlock(input: CycleGenerationInput): string {
     `  example (identical to "example"); the other two use the SAME term wrongly`,
     `  (wrong collocation, wrong register, or wrong meaning in context).`,
     `  Set "correctIndex" accordingly.`,
+    `  SHAPE (critical): {"options": ["...", "...", "..."], "correctIndex": 0}`,
+    `  — never a bare array of strings.`,
     `- "wordOrder" (on at least 2 items per lesson): build a 4-6 word sentence that uses`,
     `  the term. "answer" = the sentence split into tokens in the CORRECT order.`,
     `  "words" = those same tokens SHUFFLED, plus 2 distractor words that do NOT belong`,
@@ -1676,7 +1692,7 @@ function buildLessonUserPrompt(
     `- part1: PATTERN_DRILL (term, meaning, pronunciation, example, exampleTranslation, speakText,`,
     `  meaningOptions, exampleOptions, substitution).`,
     `- every drill item MUST have "speakText" (the TERM, clean for TTS — not the example).`,
-    `- every drill item MUST have "meaningOptions" and "exampleOptions" (3 options each,`,
+    `- "meaningOptions" and "exampleOptions" are OBJECTS, not arrays:`,
     `  exactly one correct, plausible distractors) and a "substitution" whose "slots"`,
     `  contain exactly one correct completion plus two look-alike wrong ones.`,
     `- Do NOT produce an "explanation", "pattern", "patternTranslation", "dialogue",`,
@@ -1946,7 +1962,10 @@ function buildLessonJsonSchema(): Record<string, unknown> {
         required: ['type', 'title', 'lines', 'questions'],
       },
     },
-    required: ['dayNumber', 'title', 'titleUi', 'kind', 'part1', 'part2', 'part3'],
+    // ⚠️ part3 اختیاری است (در zod هم optional است و جدا تولید می‌شود).
+    // وقتی در required بود، مدل یا آن را حذف می‌کرد یا ناقص می‌داد و کل
+    // درس با «part3.lines: Required» رد می‌شد.
+    required: ['dayNumber', 'title', 'titleUi', 'kind', 'part1', 'part2'],
   };
 }
 

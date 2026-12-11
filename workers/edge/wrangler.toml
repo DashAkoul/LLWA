@@ -151,3 +151,6 @@ name = "llwa-edge-dev"
 [env.dev.vars]
 ENABLE_PAYLOAD_ENCRYPTION = "false"
 RATE_LIMIT_PER_MINUTE = "1000"
+
+# ⚠️ تولید محتوا در یک invocation بیش از ۵۰ subrequest (Supabase + AI)
+# نیاز دارد. پلن paid تا ۱۰۰۰ اجازه می‌دهد.

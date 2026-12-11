@@ -377,6 +377,15 @@ export async function handleMe(
     adminRole,
   });
 
+  // ⚠️ دقیقهٔ روزانه/گویش/یادآور در `app_settings` هستند، نه ستون‌های users.
+  // بدون این، `/me` همیشه null برمی‌گرداند و اپ مقدار پیش‌فرض ۱۵ را نشان
+  // می‌دهد — حتی وقتی کاربر ۳۰ دقیقه انتخاب کرده باشد.
+  const prefs = await repo.getUserPrefs(user.id);
+  profile.dailyMinutes = prefs.dailyMinutes;
+  profile.dialect = prefs.dialect;
+  profile.reminderOn = prefs.reminderOn;
+  profile.reminderTime = prefs.reminderTime;
+
   return jsonSuccess({ user: profile }, requestId, env);
 }
 

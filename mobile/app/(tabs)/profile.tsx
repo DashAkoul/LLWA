@@ -50,9 +50,11 @@ export default function ProfileScreen() {
     staleTime: 5 * 60_000,
   });
 
-  const minutes = progressQuery.data?.totals?.minutes ?? 0;
+  // ⚠️ شکل پاسخ `{ dashboard }` است — نه `totals`/`words` (باگ: همیشه صفر).
+  const dash = progressQuery.data?.dashboard;
+  const minutes = dash?.totalMinutes ?? 0;
   const studyHours = (minutes / 60).toFixed(1);
-  const mastered = progressQuery.data?.words?.consolidated?.length ?? 0;
+  const mastered = dash?.masteredWords ?? dash?.wordLists?.mastered?.length ?? 0;
 
   /** پلن بلندمدت = پیشنهاد ویژه؛ پلن بعدی = گزینهٔ سبک‌تر. */
   const { featured, secondary } = useMemo(() => {

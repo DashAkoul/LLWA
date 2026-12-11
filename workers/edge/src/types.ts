@@ -140,7 +140,10 @@ export interface Env {
 
   // Workflows (تولید durable چرخه) — اختیاری
   CYCLE_WORKFLOW?: {
-    create(params: unknown): Promise<{ id: string }>;
+    // ⚠️ API واقعی Cloudflare Workflows پارامترها را داخل `params` می‌خواهد.
+    // اگر مستقیم پاس داده شوند، `event.payload` خالی می‌ماند و userId
+    // undefined می‌شود (همین باعث شکست همهٔ نمونه‌ها شده بود).
+    create(options: { params: unknown }): Promise<{ id: string }>;
     get(id: string): Promise<{ status(): Promise<unknown> }>;
   };
 }

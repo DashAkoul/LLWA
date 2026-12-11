@@ -258,7 +258,9 @@ export const generatedLessonSchema = z
     part1: patternDrillPartSchema,
     part2: realApplicationPartSchema,
     /** بخش ۳ — داستان کوتاه + درک مطلب (اختیاری برای محتوای قدیمی) */
-    part3: storyPartSchema.optional(),
+    // ⚠️ بخش ۳ جدا تولید می‌شود و مدل اغلب شکل ناقص/اشتباه می‌دهد؛
+    // اگر نامعتبر بود به‌جای رد کردن کل درس، نادیده گرفته می‌شود.
+    part3: storyPartSchema.optional().catch(undefined),
   })
   .merge(uiTitleSchema)
   .refine(hasUiTitle, { message: 'a title in the learner UI language is required' })

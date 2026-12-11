@@ -111,22 +111,50 @@ export interface RoleplayResult {
   summary: string;
 }
 
+/**
+ * ⚠️ قرارداد واقعی سرور: `{ dashboard: ProgressDashboard }`.
+ *
+ * پیش از این کلاینت `metrics`/`words`/`streak` را می‌خواند — یعنی هیچ‌کدام
+ * وجود نداشتند و رادار مهارت‌ها همیشه صفر می‌شد (باگ «مهارت‌های ۴ گانه
+ * خرابه»). منبع حقیقت، `buildProgressDashboard` در repository است.
+ */
+export interface ProgressWordEntry {
+  term: string;
+  meaning: string;
+  box: number;
+  lapses?: number;
+  nextReviewAt?: string | null;
+}
+
+export interface ProgressDashboard {
+  accuracyPct: number;
+  lessonsCompleted: number;
+  totalMinutes: number;
+  masteredWords: number;
+  learningWords: number;
+  streakCount: number;
+  qualitativeSkills: {
+    key: string;
+    icon: string;
+    labelFa: string;
+    labelEn: string;
+    unlocked: boolean;
+  }[];
+  weeklyActivity: { day: string; minutes: number; completed: boolean }[];
+  /** چهار محور رادار — همیشه ۴ عضو: vocabulary / accuracy / retention / consistency */
+  skillBreakdown: { area: string; score: number }[];
+  wordLists?: { mastered: ProgressWordEntry[]; learning: ProgressWordEntry[] };
+  skillProgress?: { key: string; current: number; target: number }[];
+  errorProfile?: { type: string; count: number }[];
+  delayedRecallPct?: number | null;
+  helpRatePct?: number | null;
+  transferPct?: number | null;
+  /** تسلط تفکیک‌شده — کلیدها با حروف بزرگ‌اند (VOCABULARY، RETENTION، …) */
+  skillMastery?: { skill: string; pct: number; total: number }[];
+}
+
 export interface ProgressResponse {
-  metrics?: {
-    accuracyPct?: number;
-    errorProfile?: { type: string; count: number }[];
-    helpRatePct?: number;
-    delayedRecallPct?: number;
-    transferPct?: number;
-    skillMastery?: { skill: string; pct: number; total: number }[];
-  };
-  words?: {
-    learning?: { term: string; meaning: string; box: number }[];
-    consolidated?: { term: string; meaning: string; box: number }[];
-  };
-  streak?: { current: number; longest: number };
-  totals?: { lessonsCompleted?: number; answers?: number; minutes?: number };
-  [key: string]: unknown;
+  dashboard: ProgressDashboard;
 }
 
 export interface SupportTicket {

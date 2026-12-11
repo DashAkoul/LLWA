@@ -48,29 +48,57 @@ export default function ProgressScreen() {
 
   const { data: home } = useQuery({ queryKey: ['home'], queryFn: () => api.home() });
 
-  const m = data?.metrics ?? {};
-  const learning = data?.words?.learning ?? [];
-  const consolidated = data?.words?.consolidated ?? [];
-  const errors = m.errorProfile ?? [];
+  /**
+   * ⚠️ شکل داده `data.dashboard` است، نه `data.metrics`/`data.words`/`data.streak`.
+   * خواندن فیلدهای قدیمی همه‌چیز را صفر می‌کرد — همان باگی که رادار را خالی
+   * نشان می‌داد.
+   */
+  const d = data?.dashboard;
+  const learning = d?.wordLists?.learning ?? [];
+  const consolidated = d?.wordLists?.mastered ?? [];
+  const errors = d?.errorProfile ?? [];
   const map = home?.map;
 
-  /** چهار محور رادار — مهارت‌های واقعی اگر ۳ یا ۴ تا بودند، وگرنه شاخص‌های سرصفحه. */
+  /**
+   * چهار محور رادار.
+   *
+   * منبع اصلی `skillBreakdown` است: سرور همیشه **دقیقاً چهار** محور
+   * (vocabulary / accuracy / retention / consistency) برمی‌گرداند و برچسب
+   * فارسی هر چهار در `skills.*` موجود است. اگر خالی بود، از
+   * `skillMastery` (کلیدهای UPPERCASE) و در آخر از شاخص‌های کیفیت
+   * استفاده می‌کنیم تا رادار هرگز بی‌محور نماند.
+   */
   const radarAxes = useMemo(() => {
-    const skillLabel = (key: string) => t(`skills.${key}`, { defaultValue: key });
-    const fromSkills = (m.skillMastery ?? [])
+    const skillLabel = (key: string) =>
+      t(`skills.${key.toLowerCase()}`, { defaultValue: key });
+
+    const fromBreakdown = (d?.skillBreakdown ?? [])
+      .filter((s) => typeof s?.area === 'string')
+      .map((s) => ({ label: skillLabel(s.area), pct: clamp(s.score) }));
+    if (fromBreakdown.length >= 3) return fromBreakdown.slice(0, 4);
+
+    const fromMastery = (d?.skillMastery ?? [])
+      .filter((s) => (s?.total ?? 0) > 0)
       .slice(0, 4)
       .map((s) => ({ label: skillLabel(s.skill), pct: clamp(s.pct) }));
-
-    if (fromSkills.length >= 3) return fromSkills;
+    if (fromMastery.length >= 3) return fromMastery;
 
     return [
-      { label: t('mobile.progress.accuracy'), pct: clamp(m.accuracyPct ?? 0) },
-      { label: t('mobile.progress.recall'), pct: clamp(m.delayedRecallPct ?? 0) },
-      { label: t('mobile.progress.transfer'), pct: clamp(m.transferPct ?? 0) },
+      { label: t('mobile.progress.accuracy'), pct: clamp(d?.accuracyPct ?? 0) },
+      { label: t('mobile.progress.recall'), pct: clamp(d?.delayedRecallPct ?? 0) },
+      { label: t('mobile.progress.transfer'), pct: clamp(d?.transferPct ?? 0) },
       // نرخ کمک پایین خوب است، پس معکوسش را به‌عنوان «استقلال» نشان می‌دهیم
-      { label: t('mobile.progress.help'), pct: clamp(100 - (m.helpRatePct ?? 0)) },
+      { label: t('mobile.progress.help'), pct: clamp(100 - (d?.helpRatePct ?? 0)) },
     ];
-  }, [m.skillMastery, m.accuracyPct, m.delayedRecallPct, m.transferPct, m.helpRatePct, t]);
+  }, [
+    d?.skillBreakdown,
+    d?.skillMastery,
+    d?.accuracyPct,
+    d?.delayedRecallPct,
+    d?.transferPct,
+    d?.helpRatePct,
+    t,
+  ]);
 
   const avgPct = Math.round(
     radarAxes.reduce((sum, a) => sum + a.pct, 0) / Math.max(1, radarAxes.length)
@@ -109,7 +137,8 @@ export default function ProgressScreen() {
     );
   }
 
-  const isEmpty = !radarAxes.length && !learning.length && !consolidated.length;
+  const isEmpty =
+    !(d?.lessonsCompleted ?? 0) && !learning.length && !consolidated.length && avgPct === 0;
 
   return (
     <Screen bottomInset={TAB_DOCK_CLEARANCE} contentStyle={{ paddingHorizontal: 0 }}>
@@ -141,7 +170,7 @@ export default function ProgressScreen() {
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Pill
-            label={`${data?.streak?.current ?? user?.streakCount ?? 0}D`}
+            label={`${d?.streakCount ?? user?.streakCount ?? 0}D`}
             tone="bgSecondary"
             color="accent"
             style={{ alignSelf: 'center' }}
