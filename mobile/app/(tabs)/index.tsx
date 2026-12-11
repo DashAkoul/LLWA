@@ -78,6 +78,27 @@ export default function HomeScreen() {
     return name ? `${t('mobile.home.hello')}، ${name}` : t('mobile.home.hello');
   }, [user?.firstName, t]);
 
+  const map = data?.map;
+
+  const levelLabel = useMemo(() => {
+    const lang = (user?.targetLanguage ?? 'en').toUpperCase();
+    const stage = map?.currentStage?.trim();
+    return stage ? `${lang} · ${stage}` : lang;
+  }, [user?.targetLanguage, map?.currentStage]);
+
+  /** تاریخ امروز به تقویم فارسی؛ اگر Intl نبود، خالی می‌ماند. */
+  const todayLabel = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat('fa-IR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      }).format(new Date());
+    } catch {
+      return '';
+    }
+  }, []);
+
   // ── بارگذاری اولیه ───────────────────────────────────────────────
   if (homeQuery.isLoading) {
     return (
@@ -108,30 +129,10 @@ export default function HomeScreen() {
 
   const lesson = data?.lesson ?? null;
   const cycle = data?.cycle ?? null;
-  const map = data?.map;
   const cycleComplete = cycle?.status === 'COMPLETED' && !lesson;
   const reviewsDue = reviewsQuery.data?.count ?? 0;
 
   /** برچسب سطح — مثل «EN · B1» */
-  const levelLabel = useMemo(() => {
-    const lang = (user?.targetLanguage ?? 'en').toUpperCase();
-    const stage = map?.currentStage?.trim();
-    return stage ? `${lang} · ${stage}` : lang;
-  }, [user?.targetLanguage, map?.currentStage]);
-
-  /** تاریخ امروز به تقویم فارسی؛ اگر Intl نبود، خالی می‌ماند. */
-  const todayLabel = useMemo(() => {
-    try {
-      return new Intl.DateTimeFormat('fa-IR', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-      }).format(new Date());
-    } catch {
-      return '';
-    }
-  }, []);
-
   const progressPct = map?.totalStages
     ? Math.min(100, Math.round((map.stageIndex / Math.max(1, map.totalStages)) * 100))
     : 0;
