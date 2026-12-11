@@ -60,7 +60,8 @@ interface AuthContextValue {
   error: string | null;
   /** آیا ورود گوگل روی این بیلد پیکربندی شده است؟ */
   configured: boolean;
-  signIn: () => Promise<void>;
+  /** true یعنی نشست ساخته شد؛ false یعنی انصراف یا خطا. */
+  signIn: (method?: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   /** پس از تغییر پروفایل/آنبوردینگ، کاربر را تازه می‌کند */
   refreshUser: () => Promise<void>;
@@ -74,6 +75,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<UserProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const bootstrapped = useRef(false);
+  /**
+   * آخرین روشی که کاربر با آن وارد شد — re-auth بیصدا روی 401 باید همان
+   * روش را تکرار کند. دمو همیشه همان deviceId را پس میدهد، پس کاربر جدا
+   * ساخته نمیشود.
+   */
+  const lastMethodRef = useRef<string>(DEMO_MODE ? 'demo' : 'google');
 
   const configured = DEMO_MODE || Boolean(WEB_CLIENT_ID);
 
@@ -91,22 +98,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [configured]);
 
   /**
-   * ورود واقعی با گوگل و تبادل توکن.
-   * این تابع هم برای ورود اولیه و هم برای re-auth بی‌صدا استفاده می‌شود.
+   * ورود با روش انتخابشده و تبادل توکن (گوگل یا آزمایشی).
+   * هم برای ورود اولیه و هم برای re-auth بیصدا استفاده میشود.
+   * ⚠️ دکمهٔ دمو از auth-config سرور میآید، نه پرچم بیلد: APK ساختهشده
+   * روی GitHub هیچ .env محلی ندارد، پس EXPO_PUBLIC_DEMO_MODE خاموش است.
    */
-  const performGoogleSignIn = useCallback(
-    async (silent: boolean): Promise<string | null> => {
+  const performSignIn = useCallback(
+    async (
+      silent: boolean,
+      method: string
+    ): Promise<{ token: string; user: UserProfile } | null> => {
       // ── مسیر MVP: بدون گوگل ────────────────────────────────────
-      if (DEMO_MODE) {
+      if (method === 'demo') {
         const deviceId = await getOrCreateDeviceId();
         const session = await api.authDemo(deviceId);
         await saveToken(session.token);
-        setUserState(session.user);
         setError(null);
-        return session.token;
+        return { token: session.token, user: session.user };
       }
 
-      if (!configured) {
+      if (!WEB_CLIENT_ID) {
         setError('GOOGLE_CLIENT_ID_MISSING');
         return null;
       }
@@ -140,29 +151,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const session = await api.authGoogle(idToken);
       await saveToken(session.token);
-      setUserState(session.user);
       setError(null);
-      return session.token;
+      return { token: session.token, user: session.user };
     },
-    [configured]
+    []
   );
 
   // ── ورود دستی ───────────────────────────────────────────────────
-  const signIn = useCallback(async () => {
-    setError(null);
-    setStatus('loading');
-    try {
-      const token = await performGoogleSignIn(false);
-      if (!token) {
-        // انصراف کاربر — به حالت قبلی برگرد
-        setStatus(user ? 'signed-in' : 'signed-out');
-        return;
+  const signIn = useCallback(
+    async (method = lastMethodRef.current): Promise<boolean> => {
+      lastMethodRef.current = method;
+      setError(null);
+      setStatus('loading');
+      try {
+        const result = await performSignIn(false, method);
+        if (!result) {
+          // انصراف کاربر یا نبود کلاینت گوگل — به حالت قبلی برگرد
+          setStatus(user ? 'signed-in' : 'signed-out');
+          return false;
+        }
+        setUserState(result.user);
+        setStatus(result.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
+        return true;
+      } catch (err) {
+        handleAuthError(err, setError, setStatus);
+        return false;
       }
-      setStatus(user && !user.onboardingDone ? 'needs-onboarding' : 'signed-in');
-    } catch (err) {
-      handleAuthError(err, setError, setStatus);
-    }
-  }, [performGoogleSignIn, user]);
+    },
+    [performSignIn, user]
+  );
 
   // ── خروج ────────────────────────────────────────────────────────
   const signOut = useCallback(async () => {
@@ -215,18 +232,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setReauthHandler(async () => {
       try {
-        const token = await performGoogleSignIn(true);
-        if (token) {
-          setStatus(user && !user.onboardingDone ? 'needs-onboarding' : 'signed-in');
+        const result = await performSignIn(true, lastMethodRef.current);
+        if (result) {
+          setUserState(result.user);
+          setStatus(result.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
         }
-        return token;
+        return result?.token ?? null;
       } catch {
         setStatus('signed-out');
         return null;
       }
     });
     return () => setReauthHandler(null);
-  }, [performGoogleSignIn, user]);
+  }, [performSignIn]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

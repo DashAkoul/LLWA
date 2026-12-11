@@ -70,19 +70,26 @@ export default function SignInScreen() {
 
   const loading = busy || status === 'loading';
 
-  const handleSignIn = async () => {
+  /**
+   * ⚠️ هر دکمه باید روش خودش را بفرستد. پیش از این هر دکمه همان
+   * `signIn()` بیپارامتر را صدا میزد که روی بیلد GitHub (بدون .env محلی)
+   * همیشه مسیر گوگل را میگرفت و دکمهٔ دمو بیصدا شکست میخورد.
+   */
+  const handleSignIn = async (method: string) => {
     setBusy(true);
     try {
-      await signIn();
-      // پس از ورود موفق، دروازهٔ index تصمیم می‌گیرد کجا برود
-      router.replace('/');
+      const ok = await signIn(method === 'demo' ? 'demo' : 'google');
+      // فقط بعد از ساخته شدن نشست برو جلو؛ در غیر اینصورت همانجا بمان
+      if (ok) router.replace('/');
     } finally {
       setBusy(false);
     }
   };
 
+  // سرور فقط روشهای موجود را میفرستد، ولی کلاینت گوگل هم باید در بیلد باشد
+  const visibleMethods = methods?.filter((m) => m.key !== 'google' || configured) ?? null;
+
   const errorText = (() => {
-    if (!configured) return t('mobile.auth.notConfigured');
     if (!error) return null;
     switch (error) {
       case 'PLAY_SERVICES':
@@ -154,11 +161,11 @@ export default function SignInScreen() {
           ) : null}
 
           {/* روش‌های ورود — فقط روش‌های فعال از پنل ادمین */}
-          {methods === null ? (
+          {visibleMethods === null ? (
             <AppText variant="caption" tone="textMuted" align="center">
               {t('mobile.auth.signingIn')}
             </AppText>
-          ) : methods.length === 0 ? (
+          ) : visibleMethods.length === 0 ? (
             <View
               style={{
                 backgroundColor: colors.dangerSoft,
@@ -171,7 +178,7 @@ export default function SignInScreen() {
               </AppText>
             </View>
           ) : (
-            methods.map((m) => {
+            visibleMethods.map((m) => {
               const isGoogle = m.key === 'google';
               const disabled = loading || (isGoogle && !configured);
               // برچسب از سرور می‌آید تا روش‌های آینده (Apple/ایمیل/موبایل) هم
@@ -184,7 +191,7 @@ export default function SignInScreen() {
               return (
                 <Pressable
                   key={m.key}
-                  onPress={handleSignIn}
+                  onPress={() => handleSignIn(m.key)}
                   disabled={disabled}
                   style={({ pressed }) => ({
                     height: 54,
