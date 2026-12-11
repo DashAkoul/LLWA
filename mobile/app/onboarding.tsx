@@ -89,7 +89,7 @@ export default function OnboardingScreen() {
   const finish = async () => {
     await refreshUser();
     await i18n.changeLanguage(uiLanguage);
-    router.replace('/(tabs)/index');
+    router.replace('/(tabs)');
   };
 
   const submit = async () => {

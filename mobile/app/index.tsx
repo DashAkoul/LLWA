@@ -33,7 +33,8 @@ export default function Gate() {
     return <Redirect href="/onboarding" />;
   }
 
-  // ⚠️ ترتیب آیکونها در داک از طرح است (تنظیمات First)، پس مسیر صریح
-  // «خانه» را بده تا کاربر بعد از ورود در تنظیمات فرود نیاید.
-  return <Redirect href="/(tabs)/index" />;
+  // ⚠️ مسیر گروهی `(tabs)` تنها هَری معتبر برای این ناوبر است.
+  // نوشتن `/(tabs)/index` در expo-router به Unmatched Route میرسد (v1.0.5).
+  // صفحهٔ آغازین با ترتیب `<Tabs.Screen>`ها تعیین میشود، نه با هَری.
+  return <Redirect href="/(tabs)" />;
 }
