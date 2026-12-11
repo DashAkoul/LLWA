@@ -696,6 +696,7 @@ export default {
         generating: "Building your lesson…",
         generatingHint: "The tutor is preparing today’s content. One moment.",
         failed: "Lesson generation failed",
+        failedHint: "Content generation stopped with an error. Try again.",
         retryGen: "Retry",
         stage: "Stage",
         objective: "Today’s goal",

@@ -56,6 +56,13 @@ export default function HomeScreen() {
 
   const data = homeQuery.data;
   const generating = Boolean(data?.generating);
+  /**
+   * ⚠️ چرخهٔ FAILED نه «در حال تولید» است و نه درس دارد.
+   * پیش از این به شاخهٔ پایانی («هنوز چرخه‌ای نساخته‌ایم») می‌افتاد که
+   * هیچ دکمه‌ای نداشت — یعنی کاربر با چرخهٔ شکست‌خورده در بن‌بست می‌ماند
+   * و «درس ساخته نمی‌شود» را تا ابد می‌دید.
+   */
+  const failed = !generating && data?.generationStatus === 'FAILED';
 
   // وقتی تولید تمام شد، پروفایل را هم تازه کن (سکه/اشتراک ممکن است عوض شده باشد)
   useEffect(() => {
@@ -68,6 +75,13 @@ export default function HomeScreen() {
   const onRefresh = useCallback(async () => {
     await Promise.all([homeQuery.refetch(), reviewsQuery.refetch()]);
   }, [homeQuery, reviewsQuery]);
+
+  /** «تلاش مجدد» برای هر دو حالت «در حال تولید» و «شکست‌خورده». */
+  const retry = useCallback(async () => {
+    setPolling(true);
+    await api.retryCycle().catch(() => null);
+    homeQuery.refetch();
+  }, [homeQuery]);
 
   const locked =
     homeQuery.error instanceof ApiError && homeQuery.error.code === 'SUBSCRIPTION_REQUIRED';
@@ -267,11 +281,29 @@ export default function HomeScreen() {
               size="sm"
               fullWidth={false}
               style={{ backgroundColor: colors.onInverseSurface }}
-              onPress={async () => {
-                setPolling(true);
-                await api.retryCycle().catch(() => null);
-                homeQuery.refetch();
-              }}
+              onPress={retry}
+            />
+          </GoldCard>
+        ) : failed ? (
+          <GoldCard style={{ gap: 10, alignItems: 'center', paddingVertical: 28 }}>
+            <Ionicons name="alert-circle-outline" size={26} color={colors.onInverseSurface} />
+            <AppText variant="bodyLg" weight="800" style={{ color: colors.onInverseSurface }}>
+              {t('mobile.home.failed')}
+            </AppText>
+            <AppText
+              variant="small"
+              align="center"
+              style={{ color: colors.onInverseSurface, opacity: 0.8 }}
+            >
+              {data?.generationError ?? t('mobile.home.failedHint')}
+            </AppText>
+            <Button
+              label={t('common.retry')}
+              variant="secondary"
+              size="sm"
+              fullWidth={false}
+              style={{ backgroundColor: colors.onInverseSurface }}
+              onPress={retry}
             />
           </GoldCard>
         ) : cycleComplete ? (
