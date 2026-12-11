@@ -306,7 +306,24 @@ export const api = {
     dailyMinutes: number;
     dialect?: string | null;
     timezone?: string;
-  }) => callApi<{ user: UserProfile }>('onboarding', { method: 'POST', body }),
+  /**
+   * ⚠️ قرارداد واقعی سرور `{ onboardingComplete, ... }` است و `user` ندارد.
+   * پیش از این `{ user: UserProfile }` میخواندیم و صفحهٔ آنبوردینگ همان
+   * `res.user` را به AuthProvider میداد — نتیجه: خطای
+   * `Cannot read property 'onboardingDone' of undefined`.
+   */
+  }) =>
+    callApi<{
+      onboardingComplete: boolean;
+      firstCycleId?: string;
+      generating: boolean;
+      generationVia?: 'queue' | 'workflow' | 'inline';
+    }>('onboarding', {
+      method: 'POST',
+      body,
+      // ساخت اولین چرخه گاهی از ۳۰ ثانیه پیشی میگیرد
+      timeoutMs: 90_000,
+    }),
 
   updateProfile: (body: Record<string, unknown>) =>
     callApi<{ user: UserProfile }>('update-profile', { method: 'POST', body }),

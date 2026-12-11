@@ -201,6 +201,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setUser = useCallback((next: UserProfile) => {
+    // محافظت در برابر پاسخی که فاقد user است (مثلاً onboarding قدیمی)
+    if (!next) return;
     setUserState(next);
     setStatus(next.onboardingDone ? 'signed-in' : 'needs-onboarding');
   }, []);

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SKILL_LEVELS, LEARNING_GOALS, TARGET_LANGUAGES } from '@llwa/shared/constants';
-import { api } from '../src/api';
+import { api, ApiError } from '../src/api';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, MonoText, Pill } from '../src/ui';
@@ -39,7 +39,7 @@ export default function OnboardingScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { setUser, user } = useAuth();
+  const { refreshUser, user } = useAuth();
   const router = useRouter();
 
   const [step, setStep] = useState<Step>('ui');
@@ -81,11 +81,22 @@ export default function OnboardingScreen() {
     if (prev) setStep(prev);
   };
 
+  /**
+   * آنبوردینگ تمام شد: پروفایل تازه را از سرور بگیر، زبان رابط را عوض کن
+   * و برو به تبها. نسخهٔ قبل کاربر را از پاسخ سرور میگرفت که وجود ندارد،
+   * و همانجا با undefined میترکید.
+   */
+  const finish = async () => {
+    await refreshUser();
+    await i18n.changeLanguage(uiLanguage);
+    router.replace('/(tabs)');
+  };
+
   const submit = async () => {
     if (!targetLanguage || !skillLevel || !learningGoal) return;
     setSaving(true);
     try {
-      const res = await api.onboarding({
+      await api.onboarding({
         uiLanguage,
         targetLanguage,
         skillLevel,
@@ -94,11 +105,27 @@ export default function OnboardingScreen() {
         dialect,
         timezone: safeTimezone(),
       });
-      setUser(res.user);
-      await i18n.changeLanguage(uiLanguage);
-      router.replace('/(tabs)');
+      await finish();
     } catch (err) {
-      Alert.alert(t('mobile.auth.failed'), err instanceof Error ? err.message : undefined);
+      // ⚠️ اتصال ممکن است بعد از ذخیره شدن در سرور قطع شده باشد — دفعهٔ دوم
+      // نباید آنبوردینگ را تکرار کرد؛ با me() مطمئن شو کار انجام شده است.
+      if (err instanceof ApiError && err.code === 'NETWORK_ERROR') {
+        try {
+          const fresh = await api.me();
+          if (fresh.user.onboardingDone) {
+            await finish();
+            return;
+          }
+        } catch {
+          /* همان خطای شبکه را نشان بده */
+        }
+      }
+      Alert.alert(
+        err instanceof ApiError && err.code === 'NETWORK_ERROR'
+          ? t('errors.network')
+          : t('mobile.auth.failed'),
+        err instanceof Error ? err.message : undefined
+      );
     } finally {
       setSaving(false);
     }
