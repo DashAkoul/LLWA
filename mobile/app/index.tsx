@@ -33,5 +33,7 @@ export default function Gate() {
     return <Redirect href="/onboarding" />;
   }
 
-  return <Redirect href="/(tabs)" />;
+  // ⚠️ ترتیب آیکونها در داک از طرح است (تنظیمات First)، پس مسیر صریح
+  // «خانه» را بده تا کاربر بعد از ورود در تنظیمات فرود نیاید.
+  return <Redirect href="/(tabs)/index" />;
 }
