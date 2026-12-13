@@ -9,7 +9,6 @@ import { familyForWeight } from '../src/theme/fonts';
 import i18n, {
   directionNeedsRestart,
   persistUiLanguage,
-  type UiLanguage,
 } from '../src/i18n';
 import { uiLanguageOptions, type UiLanguageOption } from '../src/i18n/uiLanguages';
 
@@ -64,7 +63,7 @@ export default function WelcomeScreen() {
     setPicked(code);
 
     // ۱. ذخیره برای اجراهای بعدی
-    await persistUiLanguage(code as UiLanguage);
+    await persistUiLanguage(code);
 
     // ۲. متن‌ها فوراً عوض می‌شوند
     await i18n.changeLanguage(code).catch(() => {});

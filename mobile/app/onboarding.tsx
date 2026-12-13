@@ -17,7 +17,7 @@ import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, MonoText, Pill } from '../src/ui';
 import { LanguagePicker, type LanguageOption } from '../src/components/LanguagePicker';
 import { uiLanguageOptions } from '../src/i18n/uiLanguages';
-import i18n, { type UiLanguage } from '../src/i18n';
+import i18n from '../src/i18n';
 
 /**
  * راه‌اندازی — چیدمان `UI/راه‌اندازی.html`.
@@ -62,8 +62,14 @@ export default function OnboardingScreen() {
   const pick = (faText: string, enText: string) => (fa ? faText : enText);
 
   const [step, setStep] = useState<Step>('ui');
-  const [uiLanguage, setUiLanguage] = useState<UiLanguage>(
-    ((user?.uiLanguage as UiLanguage) ?? (i18n.language as UiLanguage) ?? 'fa')
+  /**
+   * ⚠️ `string` است نه `UiLanguage`: کاربر می‌تواند از کل کاتالوگ انتخاب
+   * کند، ولی فقط پنج زبان بستهٔ ترجمه دارند. سرور هم همین را می‌پذیرد
+   * (`UI_LANGUAGE_CODES` هشتاد و چند کد دارد). نوعِ پنج‌عضوی فقط برای
+   * `localeCodes` معنا داشت و این‌جا گمراه‌کننده بود.
+   */
+  const [uiLanguage, setUiLanguage] = useState<string>(
+    user?.uiLanguage ?? i18n.language ?? 'fa'
   );
   const [ageGroup, setAgeGroup] = useState<string | null>(user?.ageGroup ?? null);
   const [targetLanguage, setTargetLanguage] = useState<string | null>(null);
@@ -378,7 +384,7 @@ export default function OnboardingScreen() {
         selected={uiLanguage}
         languages={UI_OPTIONS}
         onSelect={(lang) => {
-          setUiLanguage(lang.code as UiLanguage);
+          setUiLanguage(lang.code);
           i18n.changeLanguage(lang.code).catch(() => {});
           goNext();
         }}
