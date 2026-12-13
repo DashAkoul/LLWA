@@ -20,8 +20,6 @@ import { AppText, Divider, MonoText, Pill } from '../src/ui';
  * برمی‌گرداند و اپ فقط همان‌ها را می‌سازد. روشی که ادمین خاموش کند، اصلاً
  * رندر نمی‌شود (نه اینکه غیرفعال شود).
  */
-const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
-
 interface Method {
   key: string;
   label: string;
@@ -57,9 +55,17 @@ export default function SignInScreen() {
       })
       .catch(() => {
         if (!alive) return;
-        // پشتیبان: همان رفتار قبلی
-        const fallback: Method[] = [];
-        if (DEMO_MODE) fallback.push({ key: 'demo', label: 'demo' });
+        /**
+         * ⚠️ پشتیبان: وقتی `auth-config` در دسترس نیست (شبکهٔ ضعیف)، فهرست
+         * نباید **خالی** بماند.
+         *
+         * نسخهٔ قبل دکمهٔ دمو را فقط با `EXPO_PUBLIC_DEMO_MODE` اضافه می‌کرد
+         * و APK ساخته‌شده در CI هیچ `.env` محلی ندارد → اگر اولین درخواست
+         * شکست می‌خورد، صفحهٔ ورود **هیچ دکمه‌ای** نداشت و کاربر گیر
+         * می‌کرد. حالا دمو همیشه پیشنهاد می‌شود؛ اگر سرور خاموشش کرده باشد،
+         * خودش خطای روشن می‌دهد — بهتر از صفحهٔ بی‌دکمه.
+         */
+        const fallback: Method[] = [{ key: 'demo', label: 'demo' }];
         if (configured) fallback.push({ key: 'google', label: 'google' });
         setMethods(fallback);
       });
