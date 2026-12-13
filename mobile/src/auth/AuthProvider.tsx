@@ -246,6 +246,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      /**
+       * ⚠️ مسیر سریع: اگر پروفایل کش‌شده داریم، **همان لحظه** تصمیم بگیر و
+       * بعد در پس‌زمینه تازه کن.
+       *
+       * نسخهٔ قبل اول `api.me()` را صدا می‌زد و تا ۳۰ ثانیه (تایم‌اوت) روی
+       * اسپینر می‌ماند. کاربر آفلاین یا با اینترنت ضعیف، هر بار باز کردن
+       * اپ را با یک صفحهٔ لودینگ طولانی شروع می‌کرد — دقیقاً برخلاف هدف
+       * «تا جای امکان آفلاین کار کند».
+       *
+       * ریسک پذیرفته‌شده: اگر توکن باطل شده باشد، کاربر یک لحظه صفحهٔ اصلی
+       * را می‌بیند و بعد به ورود منتقل می‌شود. این بهتر از ۳۰ ثانیه انتظار
+       * در حالت عادی است.
+       */
+      const cached = await getJson<UserProfile>(PROFILE_KEY);
+      if (cached?.id) {
+        setUserState(cached);
+        setStatus(cached.onboardingDone ? 'signed-in' : 'needs-onboarding');
+      }
+
       try {
         const res = await api.me();
         setUserState(res.user);
@@ -265,16 +284,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (authFailed) {
           await saveToken(null);
           await removeKey(PROFILE_KEY);
+          setUserState(null);
           setStatus('signed-out');
           return;
         }
 
         // ۲. شبکه/سرور در دسترس نیست → با آخرین پروفایل شناخته‌شده ادامه بده
-        const cached = await getJson<UserProfile>(PROFILE_KEY);
         if (cached?.id) {
-          setUserState(cached);
           setOffline(true);
-          setStatus(cached.onboardingDone ? 'signed-in' : 'needs-onboarding');
           return;
         }
 
