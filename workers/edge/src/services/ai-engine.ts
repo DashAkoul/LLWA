@@ -935,7 +935,10 @@ export class AiEngine {
      */
     // ⚠️ پلن رایگان کلادفلر سقف ۵۰ subrequest در هر invocation دارد؛
     // ۵ provider × ۲ تلاش (initial+repair) به‌تنهایی سقف را پر می‌کرد.
-    const maxProviders = 2;
+    // ۳ provider حالا بی‌خطر است، چون خطای سطح provider دیگر تلاش repair
+    // نمی‌گیرد (پایین را ببینید) و هر provider مرده فقط یک subrequest
+    // مصرف می‌کند.
+    const maxProviders = 3;
 
     /**
      * سقف هر فراخوانی: خروجی‌های بزرگ (درس/اسکلت/داستان) زمان بیشتری
@@ -950,7 +953,14 @@ export class AiEngine {
     // provider کند، نوبت بقیه را نگیرد.
     // درس کامل با اسکیمای متنی (Gemini) گاهی بیش از ۳۰ ثانیه طول می‌کشد؛
     // با ۳۰ ثانیه، fetch abort می‌شد و تولید همیشه شکست می‌خورد.
-    const perCallTimeout = bigOutput ? 90_000 : 20_000;
+    /**
+     * ⚠️ خروجی «متوسط» (آزمون تعیین سطح، آزمون درس، مرور) ۱۰–۲۰ آیتم دارد
+     * و برای Gemini با اسکیمای متنی بیش از ۲۰ ثانیه طول می‌کشد. با ۲۰
+     * ثانیه، `abort` می‌شد و آزمون تعیین سطح همیشه شکست می‌خورد، حتی وقتی
+     * provider سالم بود.
+     */
+    const mediumOutput = tag === 'calibration' || tag === 'quiz' || tag === 'review';
+    const perCallTimeout = bigOutput ? 90_000 : mediumOutput ? 45_000 : 20_000;
 
     for (const provider of this.providers.slice(0, maxProviders)) {
       if (Date.now() - started > deadlineMs) break;
@@ -969,6 +979,19 @@ export class AiEngine {
       }
 
       if (Date.now() - started > deadlineMs) break;
+
+      /**
+       * ⚠️ «تلاش دوباره» فقط وقتی معنی دارد که مشکل در **خروجی** مدل بوده
+       * باشد (JSON نامعتبر یا اسکیمای ناقص). اگر خودِ provider مرده باشد —
+       * ۵۰۳ اشباع، ۴۲۹ نرخ، ۴۰۲ سهمیهٔ تمام، ۴۰۱ کلید مرده، یا تایم‌اوت —
+       * فرستادن یک پرامپت repair به همان provider فقط ۲۰ ثانیه از بودجهٔ
+       * درخواست کاربر را می‌سوزاند و نتیجه‌اش هم صفر است.
+       *
+       * این باگ باعث شد آزمون تعیین سطح روی Gemini ۵۰۳ بماند: تلاش اول
+       * ۵۰۳ گرفت، بعد تلاش repair همان مدل اشباع را دوباره صدا زد و abort
+       * شد، و providerهای بعدی هرگز نوبت نگرفتند.
+       */
+      if (AiEngine.isProviderLevelFailure(first.attempt.error)) continue;
 
       const repair = buildRepairPrompt(userPrompt, first.errors ?? []);
       const second = await this.attemptFor(
@@ -996,6 +1019,19 @@ export class AiEngine {
       );
     }
     return { value: null, attempts, model: 'none', totalMs: Date.now() - started };
+  }
+
+  /**
+   * آیا خطای این تلاش مربوط به **خود provider** است (نه خروجی مدل)؟
+   *
+   * فقط خطاهای سطح خروجی (`invalid_json` و `schema: …`) ارزش «تلاش دوباره با
+   * پرامپت اصلاحی» دارند. بقیه یعنی این provider همین حالا نمی‌تواند جواب
+   * بدهد و باید سریع به provider بعدی رفت.
+   */
+  private static isProviderLevelFailure(error: string | undefined | null): boolean {
+    if (!error) return false;
+    if (error === 'invalid_json' || error.startsWith('schema:')) return false;
+    return true;
   }
 
   /** یک تلاش با اسکیمای دلخواه (معادل `attempt` برای اسکیماهای ماژولار) */
@@ -1411,6 +1447,69 @@ export async function resolveProviderChain(
     const provider = await resolveProvider(row, env);
     if (provider) resolved.push(provider);
   }
+
+  /**
+   * ⚠️ fallback مستقیم از env — **برای همهٔ مسیرهای متنی**، نه فقط تولید
+   * چرخه.
+   *
+   * ردیف‌های پنل ادمین ممکن است سهمیه‌شان تمام شده باشد (۴۰۲
+   * `insufficient_quota`) یا کلیدشان مرده باشد. پیش از این این fallback
+   * فقط داخل `runCycleGeneration` تزریق می‌شد؛ نتیجه: آزمون تعیین سطح،
+   * مرور و نقش‌آفرینی با «calibration generation failed» می‌مردند، هرچند
+   * کلید env سالم بود.
+   *
+   * کلید env **اول** زنجیره می‌آید چون همیشه در دسترس است و یک provider
+   * خراب در پنل نباید کل تولید را بخواباند.
+   */
+  const textPath = !kind || String(kind).toUpperCase() === 'TEXT';
+  if (textPath && env.GEMINI_API_KEY) {
+    /**
+     * ⚠️ چند مدل، نه یک مدل.
+     *
+     * گوگل روی مدل‌های محبوب مرتب ۵۰۳ «high demand» می‌دهد. با یک مدل
+     * ثابت، کل تولید (آزمون تعیین سطح، مرور، درس) می‌خوابید. مدل اصلی
+     * همان پیش‌فرض پروژه (`AI_PRIMARY_MODEL` / ۰۰۰۴) است و بقیه نردبان
+     * fallback‌اند. هر کدام شناسهٔ مستقل دارند تا در `attempts` قابل
+     * تفکیک باشند.
+     */
+    const envGeminiModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+    // ⚠️ narrow شدنِ `env.GEMINI_API_KEY` داخل closure حفظ نمی‌شود؛ یک
+    // const محلی لازم است وگرنه TS خطای `string | undefined` می‌دهد.
+    const envGeminiKey = env.GEMINI_API_KEY;
+    const fallbacks: ResolvedProvider[] = envGeminiModels.map((model, i) => ({
+      id: i === 0 ? 'env-gemini' : `env-gemini-${i + 1}`,
+      label: i === 0 ? 'Gemini (env)' : `Gemini (env ${i + 1})`,
+      protocol: 'gemini',
+      vendor: 'gemini',
+      model,
+      baseUrl: null,
+      apiKey: envGeminiKey,
+      temperature: null,
+      maxOutputTokens: null,
+      /**
+       * ⚠️ اسکیمای درس از سقف `responseSchema` گوگل بزرگ‌تر است و ۴۰۰
+       * «too many states» می‌دهد. با false، اسکیما به‌صورت متن در پرامپت
+       * می‌رود و خودمان اعتبارسنجی می‌کنیم.
+       */
+      supportsJsonSchema: false,
+      kind: 'TEXT',
+    }));
+
+    /**
+     * ⚠️ هیچ dedupe‌ای این‌جا نکن.
+     *
+     * migration `0004` یک ردیف «Gemini Flash (from env)» با همان مدل
+     * `gemini-3.8-flash` می‌سازد. قبلاً این‌جا مدل‌های تکراری را حذف
+     * می‌کردم و نتیجه این شد که **بهترین مدل از زنجیره حذف شد** و ردیف
+     * پنل با اولویت ۵ چهارم ماند — بیرون از `maxProviders`، پس هرگز
+     * امتحان نشد و آزمون تعیین سطح روی دو مدل مرده (۴۰۴/۴۲۹) شکست خورد.
+     *
+     * تکرار در عمل رخ نمی‌دهد: env اول زنجیره است و ردیف پنل بعد از
+     * providerهای اولویت‌دار می‌آید، یعنی خارج از سه provider اول.
+     */
+    resolved.unshift(...fallbacks);
+  }
+
   return resolved;
 }
 

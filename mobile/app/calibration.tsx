@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +31,18 @@ export default function CalibrationScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  /**
+   * `from=onboarding` یعنی این آزمون بخشی از راه‌اندازی است.
+   * ⚠️ در آن حالت `router.back()` کاربر را به آنبوردینگ برمی‌گرداند
+   * (چون با `replace` آمده‌ایم) و همان‌جا گیر می‌افتد؛ باید صریحاً به
+   * تب‌ها برود.
+   */
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromOnboarding = from === 'onboarding';
+  const leave = () => {
+    if (fromOnboarding) router.replace('/(tabs)');
+    else router.back();
+  };
   const { refreshUser } = useAuth();
   const { speak } = useSpeech();
 
@@ -126,7 +138,7 @@ export default function CalibrationScreen() {
             {t('mobile.calibration.resultBody')}
           </AppText>
         </View>
-        <Button label={t('common.done')} onPress={() => router.back()} size="lg" />
+        <Button label={t('common.done')} onPress={leave} size="lg" />
       </View>
     );
   }

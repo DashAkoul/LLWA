@@ -127,7 +127,8 @@ export default function ProgressScreen() {
     return stage ? `${lang} · ${stage}` : lang;
   }, [user?.targetLanguage, map?.currentStage]);
 
-  if (isLoading) {
+  // ⚠️ اگر دادهٔ کش‌شده داریم (آفلاین)، اسپینر نشان نده
+  if (isLoading && !d) {
     return (
       <View
         style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}

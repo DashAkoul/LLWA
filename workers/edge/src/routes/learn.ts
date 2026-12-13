@@ -293,6 +293,7 @@ export async function handleHome(
   if (prefs.dialect) profile.dialect = prefs.dialect;
   profile.reminderOn = prefs.reminderOn;
   profile.reminderTime = prefs.reminderTime;
+  profile.ageGroup = prefs.ageGroup;
 
   /**
    * ── قاعدهٔ «یک درس در روز» ────────────────────────────────────────
@@ -1582,7 +1583,22 @@ export async function handleCalibrationTest(
   const res = await engine.generateCalibration(input, hard ? 'hard' : 'standard');
   await recordAttempts(r, null, res.attempts);
   if (!res.test?.items?.length) {
-    return jsonError('INTERNAL_ERROR', 'calibration generation failed', requestId, env, 502);
+    /**
+     * ⚠️ جزئیات شکست را در خودِ پیام بگذار. پیام کلی «calibration generation
+     * failed» از سمت کلاینت هیچ سرنخی نمی‌دهد؛ این‌جا provider/model/phase
+     * و متن خطای اصلی می‌آید.
+     */
+    const detail = res.attempts
+      .slice(0, 3)
+      .map((a) => `${a.provider}/${a.model}/${a.phase}:${a.error ?? 'no-items'}`)
+      .join(' | ');
+    return jsonError(
+      'INTERNAL_ERROR',
+      `calibration generation failed: ${detail || 'no attempts'}`,
+      requestId,
+      env,
+      502
+    );
   }
 
   const items = res.test.items.map((it) => ({
@@ -2445,31 +2461,9 @@ export async function runCycleGeneration(
   const providerRows = await r.listActiveAiProviders();
   // ⚠️ فقط providerهای TEXT (مِیگرشن ۰۰۱۱): مدل صوتی نباید در مسیر تولید
   // محتوا امتحان شود و برعکس.
+  // ⚠️ fallback کلید env (Gemini) حالا داخل `resolveProviderChain` تزریق
+  // می‌شود تا همهٔ مسیرهای متنی از آن بهره ببرند؛ این‌جا دوباره اضافه نشود.
   const chain = await resolveProviderChain(providerRows, env, 'TEXT');
-
-  /**
-   * ⚠️ fallback مستقیم از env: ردیف‌های پنل ادمین ممکن است کلید/مدل
-   * مصرف‌شده داشته باشند (۴۰۲/۴۲۹). کلید env معمولاً سالم است؛ با مدل
-   * `gemini-3.5-flash` اول امتحانش می‌کنیم تا یک provider خراب کل تولید
-   * را نخواباند. اگر env نداشت، رفتار قبلی دست‌نخورده است.
-   */
-  if (env.GEMINI_API_KEY) {
-    chain.unshift({
-      id: 'env-gemini',
-      label: 'Gemini (env)',
-      protocol: 'gemini',
-      vendor: 'gemini',
-      model: 'gemini-3.5-flash',
-      baseUrl: null,
-      apiKey: env.GEMINI_API_KEY,
-      temperature: null,
-      maxOutputTokens: null,
-      // ⚠️ اسکیمای درس بزرگ‌تر از سقف Gemini است و با responseSchema خطای
-      // 400 «too many states» می‌دهد. با false، اسکیما متنی در پرامپت می‌رود.
-      supportsJsonSchema: false,
-      kind: 'TEXT',
-    } as (typeof chain)[number]);
-  }
 
   console.log('[gen] envKey', Boolean(env.GEMINI_API_KEY), 'chain', chain.map((p) => `${p.label}:${p.model}`).join(' | '));
   const engine = new AiEngine(env, chain, 'TEXT');
@@ -3948,10 +3942,12 @@ export async function handleOnboarding(
     onboarding_done: true,
   });
 
-  // دقایق روزانه و گویش — در app_settings (جدول users این ستون‌ها را ندارد)
+  // دقایق روزانه، گویش و بازهٔ سنی — در app_settings (جدول users این
+  // ستون‌ها را ندارد)
   await r.saveUserPrefs(user.id, {
     dailyMinutes: parsed.data.dailyMinutes ?? null,
     dialect: parsed.data.dialect ?? null,
+    ageGroup: parsed.data.ageGroup ?? null,
   });
 
   // اولین چرخه را همین حالا بساز
@@ -4009,11 +4005,13 @@ export async function handleUpdateProfile(
     dialect?: string | null;
     reminderOn?: boolean | null;
     reminderTime?: string | null;
+    ageGroup?: string | null;
   } = {};
   if (d.dailyMinutes !== undefined) prefs.dailyMinutes = d.dailyMinutes;
   if (d.dialect !== undefined) prefs.dialect = d.dialect;
   if (d.reminderOn !== undefined) prefs.reminderOn = d.reminderOn;
   if (d.reminderTime !== undefined) prefs.reminderTime = d.reminderTime;
+  if (d.ageGroup !== undefined) prefs.ageGroup = d.ageGroup ?? null;
   if (Object.keys(prefs).length > 0) {
     await r.saveUserPrefs(user.id, prefs);
   }
@@ -4035,6 +4033,7 @@ export async function handleUpdateProfile(
   profile.dialect = effective.dialect;
   profile.reminderOn = effective.reminderOn;
   profile.reminderTime = effective.reminderTime;
+  profile.ageGroup = effective.ageGroup;
 
   /**
    * ⚠️ تغییر هدف ⇒ بازنگری رسمی نقشه.

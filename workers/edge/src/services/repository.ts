@@ -1028,6 +1028,7 @@ export class ContentRepository {
     dialect: string | null;
     reminderOn: boolean | null;
     reminderTime: string | null;
+    ageGroup: string | null;
   }> {
     try {
       const rows = await this.db.select<{ value: Record<string, unknown> }>('app_settings', {
@@ -1044,9 +1045,16 @@ export class ContentRepository {
         dialect: typeof v.dialect === 'string' ? v.dialect : null,
         reminderOn: typeof v.reminderOn === 'boolean' ? v.reminderOn : null,
         reminderTime: typeof v.reminderTime === 'string' ? v.reminderTime : null,
+        ageGroup: typeof v.ageGroup === 'string' ? v.ageGroup : null,
       };
     } catch {
-      return { dailyMinutes: null, dialect: null, reminderOn: null, reminderTime: null };
+      return {
+        dailyMinutes: null,
+        dialect: null,
+        reminderOn: null,
+        reminderTime: null,
+        ageGroup: null,
+      };
     }
   }
 
@@ -1057,6 +1065,7 @@ export class ContentRepository {
       dialect?: string | null;
       reminderOn?: boolean | null;
       reminderTime?: string | null;
+      ageGroup?: string | null;
     }
   ): Promise<void> {
     const current = await this.getUserPrefs(userId);
@@ -1065,6 +1074,7 @@ export class ContentRepository {
       dialect: patch.dialect ?? current.dialect,
       reminderOn: patch.reminderOn ?? current.reminderOn,
       reminderTime: patch.reminderTime ?? current.reminderTime,
+      ageGroup: patch.ageGroup ?? current.ageGroup,
     };
     await this.db
       .insert(

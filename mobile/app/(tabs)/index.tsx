@@ -38,7 +38,7 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, offline } = useAuth();
   const [polling, setPolling] = useState(false);
 
   const homeQuery = useQuery({
@@ -125,7 +125,12 @@ export default function HomeScreen() {
   }
 
   // ── خطای شبکه ───────────────────────────────────────────────────
-  if (homeQuery.isError && !locked) {
+  /**
+   * ⚠️ فقط وقتی خطا را نشان بده که **هیچ داده‌ای** نداریم.
+   * با کش آفلاین، کوئری ممکن است خطا بدهد ولی دادهٔ آخرین اجرا موجود
+   * باشد؛ در آن حالت باید همان صفحه بماند، نه صفحهٔ خطا.
+   */
+  if (homeQuery.isError && !locked && !data) {
     return (
       <Screen bottomInset={TAB_DOCK_CLEARANCE}>
         <View style={{ paddingTop: insets.top + 12 }}>
@@ -145,6 +150,13 @@ export default function HomeScreen() {
   const cycle = data?.cycle ?? null;
   const cycleComplete = cycle?.status === 'COMPLETED' && !lesson;
   const reviewsDue = reviewsQuery.data?.count ?? 0;
+
+  /**
+   * آفلاین = پروفایل از کش آمده، یا تازه‌سازی شکست خورده ولی دادهٔ قبلی
+   * روی صفحه است. در هر دو حالت محتوا نمایش داده می‌شود و فقط یک نشانگر
+   * کوچک اضافه می‌شود.
+   */
+  const showOffline = offline || (homeQuery.isError && Boolean(data));
 
   /** برچسب سطح — مثل «EN · B1» */
   const progressPct = map?.totalStages
@@ -190,6 +202,25 @@ export default function HomeScreen() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {/* آفلاین: دادهٔ ذخیره‌شده نمایش داده می‌شود، نه صفحهٔ خطا */}
+          {showOffline ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+                backgroundColor: colors.bgSecondary,
+              }}
+            >
+              <Ionicons name="cloud-offline-outline" size={13} color={colors.textHint} />
+              <MonoText size={10} tone="textHint">
+                {t('mobile.home.offline')}
+              </MonoText>
+            </View>
+          ) : null}
           <Pill
             label={`${user?.streakCount ?? 0}D`}
             tone="bgSecondary"

@@ -34,6 +34,7 @@ export default {
       confirm: 'Confirm',
       loading: 'Loading…',
       retry: 'Retry',
+      ok: 'OK',
       done: 'Done',
       yes: 'Yes',
       no: 'No',
@@ -695,6 +696,7 @@ export default {
         resume: "Resume lesson",
         generating: "Building your lesson…",
         generatingHint: "The tutor is preparing today’s content. One moment.",
+        offline: "Offline",
         failed: "Lesson generation failed",
         failedHint: "Content generation stopped with an error. Try again.",
         retryGen: "Retry",
@@ -733,7 +735,22 @@ export default {
         subtitleGoal: "Your learning path is prioritised around this goal.",
         kickerMinutes: "Daily time",
         titleMinutes: "How much free time do you have each day?",
-        subtitleMinutes: "A realistic schedule is what keeps learning going."
+        subtitleMinutes: "A realistic schedule is what keeps learning going.",
+        kickerAge: "Age group",
+        titleAge: "Which age group are you in?",
+        subtitleAge: "Examples and the tone of exercises adapt to your age.",
+        ageTeen: "13 to 17",
+        ageTeenHint: "School-oriented, lively topics",
+        ageYoung: "18 to 30",
+        ageYoungHint: "University, work and everyday life",
+        ageAdult: "31 and above",
+        ageAdultHint: "Professional, travel and formal speech",
+        levelZeroHint: "No test — we start from the basics",
+        levelOtherHint: "Goes to the short placement test"
+      },
+      welcome: {
+        directionTitle: "Layout direction",
+        directionBody: "Language changed. Close and reopen the app once so the layout direction follows it."
       },
       calibration: {
         title: "Placement test",

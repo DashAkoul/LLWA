@@ -168,6 +168,7 @@ async function finalizeSession(
   profile.dialect = prefs.dialect;
   profile.reminderOn = prefs.reminderOn;
   profile.reminderTime = prefs.reminderTime;
+  profile.ageGroup = prefs.ageGroup;
 
   return jsonSuccess({ token, user: profile }, requestId, env);
 }
@@ -385,6 +386,7 @@ export async function handleMe(
   profile.dialect = prefs.dialect;
   profile.reminderOn = prefs.reminderOn;
   profile.reminderTime = prefs.reminderTime;
+  profile.ageGroup = prefs.ageGroup;
 
   return jsonSuccess({ user: profile }, requestId, env);
 }

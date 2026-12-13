@@ -333,6 +333,8 @@ export const api = {
     learningGoal: string;
     dailyMinutes: number;
     dialect?: string | null;
+    /** بازهٔ سنی — TEEN / YOUNG / ADULT */
+    ageGroup?: string | null;
     timezone?: string;
   /**
    * ⚠️ قرارداد واقعی سرور `{ onboardingComplete, ... }` است و `user` ندارد.

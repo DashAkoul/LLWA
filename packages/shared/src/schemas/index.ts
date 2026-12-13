@@ -467,6 +467,8 @@ export const onboardingRequestSchema = z.object({
   dialect: dialectSchema,
   /** دقیقهٔ روزانهٔ انتخابی */
   dailyMinutes: dailyMinutesSchema,
+  /** بازهٔ سنی — برای تنظیم لحن و موضوع مثال‌ها */
+  ageGroup: z.enum(['TEEN', 'YOUNG', 'ADULT']).nullish(),
   /** نتیجهٔ آزمون تعیین سطح (اگر انجام شده باشد) */
   placement: z
     .object({
@@ -484,6 +486,8 @@ export const updateProfileSchema = z.object({
   dailyMinutes: dailyMinutesSchema,
   learningGoal: z.string().max(200).optional(),
   timezone: z.string().max(64).optional(),
+  /** بازهٔ سنی */
+  ageGroup: z.enum(['TEEN', 'YOUNG', 'ADULT']).nullish(),
   /** یادآور روزانه — روشن/خاموش */
   reminderOn: z.boolean().optional(),
   /** ساعت یادآور به وقت محلی کاربر (HH:MM) */

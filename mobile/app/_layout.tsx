@@ -1,14 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  dehydrate,
+  hydrate,
+  type DehydratedState,
+} from '@tanstack/react-query';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 import { AuthProvider } from '../src/auth/AuthProvider';
-import { setupI18n } from '../src/i18n';
+import { resolveInitialLanguage, setupI18n } from '../src/i18n';
 import { useFonts } from 'expo-font';
 import { fontAssets } from '../src/theme/fonts';
+import { QUERY_CACHE_KEY, getJson, setJson } from '../src/storage/local';
 
 /**
  * پوستهٔ اپ.
@@ -17,19 +24,34 @@ import { fontAssets } from '../src/theme/fonts';
  *   SafeArea → Theme (رنگ‌ها) → Query (داده) → Auth (نشست) → Stack
  *
  * i18n قبل از هر رندری آماده می‌شود تا هیچ صفحه‌ای با کلید خام دیده نشود.
+ *
+ * ── آفلاین ────────────────────────────────────────────────────────
+ * کش React Query در AsyncStorage ذخیره و در بوت بازگردانده می‌شود. یعنی
+ * صفحه‌ها با دادهٔ آخرین اجرا بالا می‌آیند و شبکه فقط «تازه‌سازی» می‌کند،
+ * نه «پیش‌نیاز نمایش». بدون این، هر قطعی شبکه = صفحهٔ خالی.
  */
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // در اپ موبایل، بازگشت به اپ باید دادهٔ تازه بدهد ولی نه هر بار
-      staleTime: 30_000,
+      staleTime: 60_000,
       retry: 1,
       refetchOnWindowFocus: false,
+      /**
+       * ⚠️ offlineFirst: حتی وقتی سیستم «آفلاین» می‌گوید، درخواست را
+       * امتحان کن. با networkMode پیش‌فرض (`online`) کوئری در حالت آفلاین
+       * اصلاً اجرا نمی‌شود و صفحه برای همیشه در حالت «در حال بارگذاری»
+       * می‌ماند، هرچند دادهٔ کش‌شده موجود است.
+       */
+      networkMode: 'offlineFirst',
     },
     mutations: { retry: 0 },
   },
 });
+
+/** فاصلهٔ نوشتن کش روی دیسک — هر تغییر کوچک یک نوشتن لازم ندارد. */
+const PERSIST_DEBOUNCE_MS = 1500;
 
 function ThemedShell() {
   const { colors, scheme } = useTheme();
@@ -44,6 +66,8 @@ function ThemedShell() {
         }}
       >
         <Stack.Screen name="index" options={{ animation: 'none' }} />
+        {/* اولین اجرا: انتخاب زبان رابط، پیش از ورود */}
+        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="sign-in" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
@@ -60,10 +84,10 @@ function ThemedShell() {
 }
 
 /**
- * ⚠️ بیلد release هیچ red-box ندارد: یک خطای رندر ساده، اپ را بیصدا میبندد
- * و هیچ اثری از علت آن باقی نمیماند. این مرز، خطا را روی صفحه نشان میدهد
- * تا قابل عکاسی/گزارش باشد. رنگها عمداً ثابتاند چون این مرز بیرون
- * ThemeProvider قرار میگیرد.
+ * ⚠️ بیلد release هیچ red-box ندارد: یک خطای رندر ساده، اپ را بی‌صدا می‌بندد
+ * و هیچ اثری از علت آن باقی نمی‌ماند. این مرز، خطا را روی صفحه نشان می‌دهد
+ * تا قابل عکاسی/گزارش باشد. رنگ‌ها عمداً ثابت‌اند چون این مرز بیرون
+ * ThemeProvider قرار می‌گیرد.
  */
 class CrashBoundary extends React.Component<
   { children: React.ReactNode },
@@ -109,16 +133,61 @@ class CrashBoundary extends React.Component<
 
 export default function RootLayout() {
   const [i18nReady, setI18nReady] = useState(false);
+  const [cacheReady, setCacheReady] = useState(false);
   // ⚠️ فونت برند باید **قبل از** اولین رندر آماده باشد؛ وگرنه اپ یک لحظه
   // با فونت سیستم نقاشی می‌شود و بعد پرش می‌کند.
   const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setupI18n('fa')
-      .catch(() => {
+    (async () => {
+      // زبان ذخیره‌شده (یا زبان دستگاه) — نه همیشه فارسی
+      const initial = await resolveInitialLanguage().catch(() => 'fa' as const);
+      await setupI18n(initial).catch(() => {
         /* اگر ترجمه بارگذاری نشد، کلیدها نمایش داده می‌شوند — بهتر از کرش */
-      })
-      .finally(() => setI18nReady(true));
+      });
+      setI18nReady(true);
+    })();
+  }, []);
+
+  // ── کش دادهٔ صفحه‌ها: بازگردانی در بوت، نوشتن با تأخیر ─────────────
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    let alive = true;
+
+    (async () => {
+      const cached = await getJson<DehydratedState>(QUERY_CACHE_KEY);
+      if (alive && cached?.queries?.length) {
+        try {
+          hydrate(queryClient, cached);
+        } catch {
+          /* کش خراب → نادیده بگیر و از شبکه بخوان */
+        }
+      }
+      if (!alive) return;
+      setCacheReady(true);
+
+      unsubscribe = queryClient.getQueryCache().subscribe(() => {
+        if (persistTimer.current) clearTimeout(persistTimer.current);
+        persistTimer.current = setTimeout(() => {
+          try {
+            const state = dehydrate(queryClient, {
+              // فقط دادهٔ موفق ارزش نگه‌داشتن دارد
+              shouldDehydrateQuery: (q) => q.state.status === 'success',
+            });
+            setJson(QUERY_CACHE_KEY, state);
+          } catch {
+            /* ignore */
+          }
+        }, PERSIST_DEBOUNCE_MS);
+      });
+    })();
+
+    return () => {
+      alive = false;
+      if (persistTimer.current) clearTimeout(persistTimer.current);
+      unsubscribe?.();
+    };
   }, []);
 
   // خطای فونت نباید اپ را قفل کند؛ با فونت سیستم ادامه می‌دهیم.
@@ -138,7 +207,7 @@ export default function RootLayout() {
     return () => eu.setGlobalHandler(previous);
   }, []);
 
-  const ready = i18nReady && (fontsLoaded || Boolean(fontError));
+  const ready = i18nReady && cacheReady && (fontsLoaded || Boolean(fontError));
 
   if (!ready) {
     // ⚠️ این فریم **قبل از** ThemeProvider رندر می‌شود، پس نمی‌تواند از

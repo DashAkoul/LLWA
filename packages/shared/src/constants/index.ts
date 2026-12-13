@@ -383,14 +383,65 @@ export function dialectsFor(code: string | null | undefined): DialectOption[] {
   return findLanguage(code)?.dialects ?? [];
 }
 
-export const SKILL_LEVELS: { code: SkillLevel; labelFa: string; labelEn: string; hintFa: string }[] = [
-  { code: 'ZERO', labelFa: 'از صفر', labelEn: 'From zero', hintFa: 'هیچ آشنایی ندارم' },
-  { code: 'A1', labelFa: 'مبتدی', labelEn: 'Beginner', hintFa: 'کلمات ساده می‌دانم' },
-  { code: 'A2', labelFa: 'پایه', labelEn: 'Elementary', hintFa: 'جملات ساده می‌سازم' },
-  { code: 'B1', labelFa: 'متوسط', labelEn: 'Intermediate', hintFa: 'می‌توانم مکالمه کنم' },
-  { code: 'B2', labelFa: 'متوسط بالا', labelEn: 'Upper-Int.', hintFa: 'روان صحبت می‌کنم' },
-  { code: 'C1', labelFa: 'پیشرفته', labelEn: 'Advanced', hintFa: 'تسلط حرفه‌ای دارم' },
+export const SKILL_LEVELS: {
+  code: SkillLevel;
+  labelFa: string;
+  labelEn: string;
+  hintFa: string;
+  hintEn: string;
+}[] = [
+  { code: 'ZERO', labelFa: 'از صفر', labelEn: 'From zero', hintFa: 'هیچ آشنایی ندارم', hintEn: 'No prior knowledge' },
+  { code: 'A1', labelFa: 'مبتدی', labelEn: 'Beginner', hintFa: 'کلمات ساده می‌دانم', hintEn: 'I know simple words' },
+  { code: 'A2', labelFa: 'پایه', labelEn: 'Elementary', hintFa: 'جملات ساده می‌سازم', hintEn: 'I can build simple sentences' },
+  { code: 'B1', labelFa: 'متوسط', labelEn: 'Intermediate', hintFa: 'می‌توانم مکالمه کنم', hintEn: 'I can hold a conversation' },
+  { code: 'B2', labelFa: 'متوسط بالا', labelEn: 'Upper-Int.', hintFa: 'روان صحبت می‌کنم', hintEn: 'I speak fairly fluently' },
+  { code: 'C1', labelFa: 'پیشرفته', labelEn: 'Advanced', hintFa: 'تسلط حرفه‌ای دارم', hintEn: 'Professional command' },
 ];
+
+/**
+ * بازهٔ سنی — پرسیده می‌شود چون لحن مثال‌ها و انتخاب موضوع درس به آن
+ * وابسته است (نوجوان/دانشجو/بزرگسال).
+ *
+ * ⚠️ در `app_settings` (prefs) ذخیره می‌شود، نه ستون جدول `users` — همان
+ * مسیری که `dailyMinutes` و `dialect` دارند و نیاز به مهاجرت ندارد.
+ */
+export const AGE_GROUPS = [
+  {
+    code: 'TEEN',
+    labelFa: '۱۳ تا ۱۷ سال',
+    labelEn: '13–17',
+    hintFa: 'محتوای پویا و مدرسه‌ای',
+    hintEn: 'School-oriented, lively topics',
+  },
+  {
+    code: 'YOUNG',
+    labelFa: '۱۸ تا ۳۰ سال',
+    labelEn: '18–30',
+    hintFa: 'دانشگاهی، شغلی و روزمره',
+    hintEn: 'University, work and everyday life',
+  },
+  {
+    code: 'ADULT',
+    labelFa: '۳۱ سال به بالا',
+    labelEn: '31+',
+    hintFa: 'تخصصی، سفر و مکالمهٔ رسمی',
+    hintEn: 'Professional, travel and formal speech',
+  },
+] as const;
+
+export type AgeGroup = (typeof AGE_GROUPS)[number]['code'];
+
+export const AGE_GROUP_CODES = ['TEEN', 'YOUNG', 'ADULT'] as const;
+
+/**
+ * آیا کاربر با این سطح خوداظهاری باید به آزمون تعیین سطح برود؟
+ *
+ * قاعدهٔ محصول: «صفر» یعنی آزمون لازم نیست و مستقیم وارد برنامه می‌شود؛
+ * هر سطح دیگری یعنی کاربر چیزی می‌داند و آزمون دقیق‌ترش می‌کند.
+ */
+export function needsPlacementTest(level: string | null | undefined): boolean {
+  return Boolean(level) && level !== 'ZERO';
+}
 
 /**
  * نسخهٔ **قواعد آموزشی** سیستم (چک‌لیست ۱.۵).

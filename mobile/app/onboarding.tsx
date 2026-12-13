@@ -4,13 +4,19 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SKILL_LEVELS, LEARNING_GOALS, TARGET_LANGUAGES } from '@llwa/shared/constants';
+import {
+  AGE_GROUPS,
+  LEARNING_GOALS,
+  SKILL_LEVELS,
+  TARGET_LANGUAGES,
+  needsPlacementTest,
+} from '@llwa/shared/constants';
 import { api, ApiError } from '../src/api';
 import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, MonoText, Pill } from '../src/ui';
 import { LanguagePicker, type LanguageOption } from '../src/components/LanguagePicker';
-import i18n from '../src/i18n';
+import i18n, { type UiLanguage } from '../src/i18n';
 
 /**
  * راه‌اندازی — چیدمان `UI/راه‌اندازی.html`.
@@ -21,19 +27,24 @@ import i18n from '../src/i18n';
  * متناسب با انتخاب‌های قبلی شاخه‌بندی کنیم. نشانگر پیشرفت «نوار قطعه‌قطعه»
  * است (یک قطعه برای هر قدم)، نه یک نوار پیوسته — چون تعداد قدم‌ها با
  * انتخاب زبان هدف عوض می‌شود و نوار پیوسته پرش می‌کرد.
+ *
+ * ترتیب قدم‌ها (مطابق طرح مرجع):
+ *   ۱ زبان رابط → ۲ بازهٔ سنی → ۳ زبان هدف → ۴ گویش → ۵ هدف → ۶ زمان
+ *   روزانه → ۷ سطح خوداظهاری
+ *
+ * ⚠️ قدم سطح **آخر** است، چون نتیجه‌اش مسیر را عوض می‌کند:
+ *   • «از صفر»  ⇒ راه‌اندازی تمام و مستقیم به خانه
+ *   • هر سطح دیگر ⇒ آزمون تعیین سطح، بعد خانه
  */
-
-const UI_LANGS: { code: 'fa' | 'en' | 'ar' | 'tr' | 'ru'; label: string }[] = [
-  { code: 'fa', label: 'فارسی' },
-  { code: 'en', label: 'English' },
-  { code: 'ar', label: 'العربية' },
-  { code: 'tr', label: 'Türkçe' },
-  { code: 'ru', label: 'Русский' },
-];
 
 const MINUTE_OPTIONS = [10, 15, 20, 30, 45, 60];
 
-type Step = 'ui' | 'target' | 'dialect' | 'level' | 'goal' | 'minutes';
+type Step = 'ui' | 'age' | 'target' | 'dialect' | 'goal' | 'minutes' | 'level';
+
+/** زبان رابط — از همان کاتالوگ زبان هدف، فقط آن‌هایی که ترجمه دارند */
+const UI_OPTIONS = (TARGET_LANGUAGES as unknown as LanguageOption[]).filter(
+  (l) => l.uiTranslated
+);
 
 export default function OnboardingScreen() {
   const { t } = useTranslation();
@@ -42,10 +53,15 @@ export default function OnboardingScreen() {
   const { refreshUser, user } = useAuth();
   const router = useRouter();
 
+  /** متن دوزبانهٔ داده‌های ثابت (برچسب‌های فارسی/انگلیسی در کاتالوگ) */
+  const fa = (i18n.language ?? 'fa').startsWith('fa');
+  const pick = (faText: string, enText: string) => (fa ? faText : enText);
+
   const [step, setStep] = useState<Step>('ui');
-  const [uiLanguage, setUiLanguage] = useState<'fa' | 'en' | 'ar' | 'tr' | 'ru'>(
-    (user?.uiLanguage as 'fa') ?? 'fa'
+  const [uiLanguage, setUiLanguage] = useState<UiLanguage>(
+    ((user?.uiLanguage as UiLanguage) ?? (i18n.language as UiLanguage) ?? 'fa')
   );
+  const [ageGroup, setAgeGroup] = useState<string | null>(user?.ageGroup ?? null);
   const [targetLanguage, setTargetLanguage] = useState<string | null>(null);
   const [dialect, setDialect] = useState<string | null>(null);
   const [skillLevel, setSkillLevel] = useState<string | null>(null);
@@ -64,11 +80,12 @@ export default function OnboardingScreen() {
 
   const steps: Step[] = [
     'ui',
+    'age',
     'target',
     ...(hasDialects ? (['dialect'] as Step[]) : []),
-    'level',
     'goal',
     'minutes',
+    'level',
   ];
   const stepIndex = steps.indexOf(step);
 
@@ -82,13 +99,19 @@ export default function OnboardingScreen() {
   };
 
   /**
-   * آنبوردینگ تمام شد: پروفایل تازه را از سرور بگیر، زبان رابط را عوض کن
-   * و برو به تبها. نسخهٔ قبل کاربر را از پاسخ سرور میگرفت که وجود ندارد،
-   * و همانجا با undefined میترکید.
+   * پایان راه‌اندازی.
+   *
+   * ⚠️ مسیر بسته به سطح خوداظهاری دو شاخه می‌شود. نسخهٔ قبل همیشه به
+   * تب‌ها می‌رفت، پس آزمون تعیین سطح هرگز اجرا نمی‌شد.
    */
   const finish = async () => {
-    await refreshUser();
-    await i18n.changeLanguage(uiLanguage);
+    await refreshUser().catch(() => {});
+    await i18n.changeLanguage(uiLanguage).catch(() => {});
+
+    if (needsPlacementTest(skillLevel)) {
+      router.replace('/calibration?from=onboarding');
+      return;
+    }
     router.replace('/(tabs)');
   };
 
@@ -103,6 +126,7 @@ export default function OnboardingScreen() {
         learningGoal,
         dailyMinutes,
         dialect,
+        ageGroup,
         timezone: safeTimezone(),
       });
       await finish();
@@ -135,7 +159,7 @@ export default function OnboardingScreen() {
   const copy = STEP_COPY[step];
   const isLast = stepIndex === steps.length - 1;
   const canAdvance =
-    step === 'target' ? Boolean(targetLanguage) : step === 'minutes' ? Boolean(skillLevel) : true;
+    step === 'target' ? Boolean(targetLanguage) : step === 'level' ? Boolean(skillLevel) : true;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -208,15 +232,31 @@ export default function OnboardingScreen() {
 
         <View style={{ gap: 8 }}>
           {step === 'ui'
-            ? UI_LANGS.map((l) => (
+            ? UI_OPTIONS.map((l) => (
                 <OptionCard
                   key={l.code}
-                  title={l.label}
-                  desc={l.code === 'fa' || l.code === 'ar' ? 'RTL' : 'LTR'}
+                  title={`${l.flag ?? ''} ${l.nativeName}`.trim()}
+                  desc={l.labelEn}
                   active={uiLanguage === l.code}
                   onPress={() => {
-                    setUiLanguage(l.code);
+                    setUiLanguage(l.code as UiLanguage);
                     i18n.changeLanguage(l.code).catch(() => {});
+                    goNext();
+                  }}
+                />
+              ))
+            : null}
+
+          {/* ── بازهٔ سنی ─────────────────────────────────────────── */}
+          {step === 'age'
+            ? AGE_GROUPS.map((g) => (
+                <OptionCard
+                  key={g.code}
+                  title={t(`mobile.onboarding.age${capitalize(g.code)}`)}
+                  desc={t(`mobile.onboarding.age${capitalize(g.code)}Hint`)}
+                  active={ageGroup === g.code}
+                  onPress={() => {
+                    setAgeGroup(g.code);
                     goNext();
                   }}
                 />
@@ -252,26 +292,11 @@ export default function OnboardingScreen() {
               ))
             : null}
 
-          {step === 'level'
-            ? SKILL_LEVELS.map((s) => (
-                <OptionCard
-                  key={s.code}
-                  title={s.labelFa}
-                  desc={s.hintFa}
-                  active={skillLevel === s.code}
-                  onPress={() => {
-                    setSkillLevel(s.code);
-                    goNext();
-                  }}
-                />
-              ))
-            : null}
-
           {step === 'goal'
             ? LEARNING_GOALS.map((g) => (
                 <OptionCard
                   key={g.code}
-                  title={g.labelFa}
+                  title={`${g.icon} ${pick(g.labelFa, g.labelEn)}`}
                   active={learningGoal === g.code}
                   onPress={() => {
                     setLearningGoal(g.code);
@@ -288,6 +313,27 @@ export default function OnboardingScreen() {
                   title={`${m} ${t('mobile.settings.minutes')}`}
                   active={dailyMinutes === m}
                   onPress={() => setDailyMinutes(m)}
+                />
+              ))
+            : null}
+
+          {/*
+            ── سطح خوداظهاری (قدم آخر) ────────────────────────────────
+            زیرنویس هر گزینه می‌گوید بعدش چه اتفاقی می‌افتد: «صفر» یعنی
+            بدون آزمون، بقیه یعنی آزمون کوتاه تعیین سطح.
+          */}
+          {step === 'level'
+            ? SKILL_LEVELS.map((s) => (
+                <OptionCard
+                  key={s.code}
+                  title={pick(s.labelFa, s.labelEn)}
+                  desc={
+                    s.code === 'ZERO'
+                      ? t('mobile.onboarding.levelZeroHint')
+                      : `${pick(s.hintFa, s.hintEn)} · ${t('mobile.onboarding.levelOtherHint')}`
+                  }
+                  active={skillLevel === s.code}
+                  onPress={() => setSkillLevel(s.code)}
                 />
               ))
             : null}
@@ -330,12 +376,21 @@ export default function OnboardingScreen() {
   );
 }
 
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
 /** متن هر قدم — بیرون از کامپوننت تا در هر رندر بازسازی نشود. */
 const STEP_COPY: Record<Step, { kickerKey: string; titleKey: string; subtitleKey: string }> = {
   ui: {
     kickerKey: 'mobile.onboarding.kickerUi',
     titleKey: 'mobile.onboarding.titleUi',
     subtitleKey: 'mobile.onboarding.subtitleUi',
+  },
+  age: {
+    kickerKey: 'mobile.onboarding.kickerAge',
+    titleKey: 'mobile.onboarding.titleAge',
+    subtitleKey: 'mobile.onboarding.subtitleAge',
   },
   target: {
     kickerKey: 'mobile.onboarding.kickerTarget',

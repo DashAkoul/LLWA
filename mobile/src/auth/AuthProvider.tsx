@@ -32,6 +32,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { api, loadToken, saveToken, setReauthHandler, ApiError } from '../api';
 import type { UserProfile } from '../api';
+import { PROFILE_KEY, getJson, removeKey, setJson } from '../storage/local';
 
 const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
 const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
@@ -60,6 +61,12 @@ interface AuthContextValue {
   error: string | null;
   /** آیا ورود گوگل روی این بیلد پیکربندی شده است؟ */
   configured: boolean;
+  /**
+   * true یعنی پروفایل از کش محلی آمده و سرور در دسترس نبوده است.
+   * ⚠️ این حالت **نشست را باطل نمی‌کند** — کاربر نباید با یک قطعی شبکه
+   * از حساب خارج شود.
+   */
+  offline: boolean;
   /** true یعنی نشست ساخته شد؛ false یعنی انصراف یا خطا. */
   signIn: (method?: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -74,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUserState] = useState<UserProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const bootstrapped = useRef(false);
   /**
    * آخرین روشی که کاربر با آن وارد شد — re-auth بیصدا روی 401 باید همان
@@ -171,6 +179,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return false;
         }
         setUserState(result.user);
+        setJson(PROFILE_KEY, result.user);
+        setOffline(false);
         setStatus(result.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
         return true;
       } catch (err) {
@@ -184,26 +194,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ── خروج ────────────────────────────────────────────────────────
   const signOut = useCallback(async () => {
     await saveToken(null);
+    await removeKey(PROFILE_KEY);
     try {
       await GoogleSignin.signOut();
     } catch {
       /* ignore */
     }
     setUserState(null);
+    setOffline(false);
     setStatus('signed-out');
   }, []);
 
   // ── تازه‌سازی پروفایل ───────────────────────────────────────────
+  /**
+   * ⚠️ اگر شبکه نبود، **نشست را نگه دار**: پروفایل قبلی می‌ماند و فقط
+   * `offline` روشن می‌شود. پرتاب خطا هم نکن تا فراخوان‌ها (مثلاً پایان
+   * آنبوردینگ) به‌خاطر یک قطعی موقت نشکنند.
+   */
   const refreshUser = useCallback(async () => {
-    const res = await api.me();
-    setUserState(res.user);
-    setStatus(res.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
+    try {
+      const res = await api.me();
+      setUserState(res.user);
+      setJson(PROFILE_KEY, res.user);
+      setOffline(false);
+      setStatus(res.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
+      return;
+    } catch (err) {
+      if (err instanceof ApiError && err.isAuthError) throw err;
+      setOffline(true);
+    }
   }, []);
 
   const setUser = useCallback((next: UserProfile) => {
     // محافظت در برابر پاسخی که فاقد user است (مثلاً onboarding قدیمی)
     if (!next) return;
     setUserState(next);
+    setJson(PROFILE_KEY, next);
     setStatus(next.onboardingDone ? 'signed-in' : 'needs-onboarding');
   }, []);
 
@@ -215,18 +241,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       // ۱. توکن ذخیره‌شده داریم؟
       const token = await loadToken();
-      if (token) {
-        try {
-          const res = await api.me();
-          setUserState(res.user);
-          setStatus(res.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
-          return;
-        } catch {
-          // توکن منقضی/نامعتبر → پاک کن و برو سراغ ورود
-          await saveToken(null);
-        }
+      if (!token) {
+        setStatus('signed-out');
+        return;
       }
-      setStatus('signed-out');
+
+      try {
+        const res = await api.me();
+        setUserState(res.user);
+        setJson(PROFILE_KEY, res.user);
+        setOffline(false);
+        setStatus(res.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
+        return;
+      } catch (err) {
+        /**
+         * ⚠️ تفکیک حیاتی: فقط خطای **احراز هویت** نشست را باطل می‌کند.
+         *
+         * نسخهٔ قبل هر خطایی (از جمله قطعی شبکه یا تایم‌اوت ۳۰ ثانیه‌ای)
+         * را «توکن نامعتبر» می‌دید، توکن را پاک می‌کرد و کاربر هر بار که
+         * اپ را باز می‌کرد دوباره به صفحهٔ ورود می‌افتاد.
+         */
+        const authFailed = err instanceof ApiError && err.isAuthError;
+        if (authFailed) {
+          await saveToken(null);
+          await removeKey(PROFILE_KEY);
+          setStatus('signed-out');
+          return;
+        }
+
+        // ۲. شبکه/سرور در دسترس نیست → با آخرین پروفایل شناخته‌شده ادامه بده
+        const cached = await getJson<UserProfile>(PROFILE_KEY);
+        if (cached?.id) {
+          setUserState(cached);
+          setOffline(true);
+          setStatus(cached.onboardingDone ? 'signed-in' : 'needs-onboarding');
+          return;
+        }
+
+        // توکن داریم ولی هیچ کشی نیست → تنها حالت مجازِ برگشت به ورود
+        setStatus('signed-out');
+      }
     })();
   }, []);
 
@@ -241,7 +295,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         return result?.token ?? null;
       } catch {
-        setStatus('signed-out');
+        // ⚠️ اگر پروفایل کش‌شده داریم، کاربر را بیرون نینداز
+        const cached = await getJson<UserProfile>(PROFILE_KEY);
+        if (!cached) setStatus('signed-out');
+        setOffline(true);
         return null;
       }
     });
@@ -254,12 +311,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       error,
       configured,
+      offline,
       signIn,
       signOut,
       refreshUser,
       setUser,
     }),
-    [status, user, error, configured, signIn, signOut, refreshUser, setUser]
+    [status, user, error, configured, offline, signIn, signOut, refreshUser, setUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

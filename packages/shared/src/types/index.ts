@@ -114,6 +114,8 @@ export interface UserProfile {
   reminderOn?: boolean | null;
   /** ساعت یادآور (HH:MM) به وقت محلی کاربر */
   reminderTime?: string | null;
+  /** بازهٔ سنی انتخاب‌شده در راه‌اندازی (TEEN/YOUNG/ADULT) */
+  ageGroup?: string | null;
   skillLevel: SkillLevel;
   learningGoal: string | null;
   onboardingDone: boolean;
