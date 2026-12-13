@@ -12,6 +12,11 @@ export interface LanguageOption {
   labelEn: string;
   flag?: string;
   uiTranslated?: boolean;
+  /**
+   * برچسب کوتاه وضعیت (مثلاً `EN` = بستهٔ ترجمهٔ این زبان کامل نیست و رابط
+   * فعلاً انگلیسی است). فقط انتخابگر زبان رابط از آن استفاده می‌کند.
+   */
+  badge?: string;
   dialects?: { code: string; nativeName: string; labelEn: string }[];
 }
 
@@ -126,6 +131,20 @@ export function LanguagePicker({
                     {item.labelEn}
                   </AppText>
                 </View>
+                {item.badge ? (
+                  <View
+                    style={{
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 6,
+                      backgroundColor: colors.bgSecondary,
+                    }}
+                  >
+                    <AppText variant="caption" tone="textHint" style={{ fontSize: 9 }}>
+                      {item.badge}
+                    </AppText>
+                  </View>
+                ) : null}
                 {active ? (
                   <Ionicons name="checkmark-circle" size={20} color={colors.accent} />
                 ) : null}

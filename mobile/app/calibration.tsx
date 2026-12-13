@@ -177,7 +177,7 @@ export default function CalibrationScreen() {
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={leave}
             hitSlop={10}
             style={{
               width: 40,
@@ -243,7 +243,7 @@ export default function CalibrationScreen() {
       <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 12, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={leave}
             hitSlop={10}
             style={{
               width: 40,

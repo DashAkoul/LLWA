@@ -16,6 +16,7 @@ import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, MonoText, Pill } from '../src/ui';
 import { LanguagePicker, type LanguageOption } from '../src/components/LanguagePicker';
+import { uiLanguageOptions } from '../src/i18n/uiLanguages';
 import i18n, { type UiLanguage } from '../src/i18n';
 
 /**
@@ -41,10 +42,13 @@ const MINUTE_OPTIONS = [10, 15, 20, 30, 45, 60];
 
 type Step = 'ui' | 'age' | 'target' | 'dialect' | 'goal' | 'minutes' | 'level';
 
-/** زبان رابط — از همان کاتالوگ زبان هدف، فقط آن‌هایی که ترجمه دارند */
-const UI_OPTIONS = (TARGET_LANGUAGES as unknown as LanguageOption[]).filter(
-  (l) => l.uiTranslated
-);
+/**
+ * زبان رابط — کل کاتالوگ (مثل زبان هدف)، با نشان `EN` برای زبان‌هایی که
+ * بستهٔ ترجمه‌شان کامل نیست. ⚠️ پیش از این
+ * `TARGET_LANGUAGES.filter(l => l.uiTranslated)` بود که همیشه فقط ۵ مورد
+ * برمی‌گرداند، درحالی‌که کاتالوگ ۹۴ زبان دارد.
+ */
+const UI_OPTIONS = uiLanguageOptions();
 
 export default function OnboardingScreen() {
   const { t } = useTranslation();
@@ -68,6 +72,7 @@ export default function OnboardingScreen() {
   const [learningGoal, setLearningGoal] = useState<string | null>(null);
   const [dailyMinutes, setDailyMinutes] = useState<number>(15);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [uiPickerOpen, setUiPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const selectedLanguage = useMemo<LanguageOption | null>(() => {
@@ -231,20 +236,25 @@ export default function OnboardingScreen() {
         </View>
 
         <View style={{ gap: 8 }}>
+          {/*
+            ── زبان رابط ───────────────────────────────────────────
+            مثل زبان هدف: یک ردیف که شیتِ جست‌وجوپذیر را باز می‌کند. با
+            ردیف‌های درون‌خطی، ۹۴ زبان داخل ScrollView صفحه رندر می‌شد و
+            اسکرول می‌شکست.
+          */}
           {step === 'ui'
-            ? UI_OPTIONS.map((l) => (
-                <OptionCard
-                  key={l.code}
-                  title={`${l.flag ?? ''} ${l.nativeName}`.trim()}
-                  desc={l.labelEn}
-                  active={uiLanguage === l.code}
-                  onPress={() => {
-                    setUiLanguage(l.code as UiLanguage);
-                    i18n.changeLanguage(l.code).catch(() => {});
-                    goNext();
-                  }}
-                />
-              ))
+            ? (() => {
+                const current = UI_OPTIONS.find((l) => l.code === uiLanguage);
+                return (
+                  <OptionCard
+                    title={current ? `${current.flag ?? ''} ${current.nativeName}`.trim() : '—'}
+                    desc={current?.labelEn}
+                    active
+                    onPress={() => setUiPickerOpen(true)}
+                    trailingIcon="chevron-down"
+                  />
+                );
+              })()
             : null}
 
           {/* ── بازهٔ سنی ─────────────────────────────────────────── */}
@@ -360,6 +370,19 @@ export default function OnboardingScreen() {
           {`${stepIndex + 1} / ${steps.length}`}
         </MonoText>
       </View>
+
+      <LanguagePicker
+        visible={uiPickerOpen}
+        onClose={() => setUiPickerOpen(false)}
+        title={t('mobile.onboarding.kickerUi')}
+        selected={uiLanguage}
+        languages={UI_OPTIONS}
+        onSelect={(lang) => {
+          setUiLanguage(lang.code as UiLanguage);
+          i18n.changeLanguage(lang.code).catch(() => {});
+          goNext();
+        }}
+      />
 
       <LanguagePicker
         visible={pickerOpen}
