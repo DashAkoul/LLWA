@@ -44,14 +44,25 @@ export default function HomeScreen() {
   const homeQuery = useQuery({
     queryKey: ['home'],
     queryFn: () => api.home(),
-    // اگر درس در حال تولید است، هر ۵ ثانیه دوباره بپرس
-    refetchInterval: (q) => (q.state.data?.generating ? 5000 : false),
+    /**
+     * خانه «امروز» است، پس تازگی‌اش مهم است — ولی نه هر ثانیه. کش ذخیره‌شده
+     * بلافاصله نمایش داده می‌شود و شبکه فقط تازه می‌کند.
+     */
+    staleTime: 60_000,
+    /**
+     * ⚠️ polling فقط وقتی چرخه در حال تولید است، و با فاصلهٔ ۸ ثانیه (قبلاً
+     * ۵). هر تیک یک subrequest روی Workers است؛ ۸ ثانیه همان تجربه را
+     * می‌دهد با ۴۰٪ درخواست کمتر. در پس‌زمینه هم متوقف می‌شود
+     * (`focusManager` در `_layout.tsx`).
+     */
+    refetchInterval: (q) => (q.state.data?.generating ? 8000 : false),
+    refetchIntervalInBackground: false,
   });
 
   const reviewsQuery = useQuery({
     queryKey: ['due-reviews'],
     queryFn: () => api.dueReviews(),
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 
   const data = homeQuery.data;

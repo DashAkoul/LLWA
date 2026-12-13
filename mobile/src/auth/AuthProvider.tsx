@@ -32,7 +32,15 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { api, loadToken, saveToken, setReauthHandler, ApiError } from '../api';
 import type { UserProfile } from '../api';
-import { PROFILE_KEY, getJson, removeKey, setJson } from '../storage/local';
+import {
+  PROFILE_AT_KEY,
+  PROFILE_KEY,
+  getJson,
+  getString,
+  removeKey,
+  setJson,
+  setString,
+} from '../storage/local';
 
 const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
 const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
@@ -47,6 +55,23 @@ const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
 const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
 
 const DEVICE_ID_KEY = 'llwa.demo.device';
+
+/**
+ * تا این مدت، پروفایلِ کش‌شده «تازه» شمرده می‌شود و بوت **هیچ درخواستی**
+ * نمی‌فرستد.
+ *
+ * ⚠️ چرا لازم است: پیش از این هر باز کردن اپ یک `me` می‌فرستاد، حتی اگر
+ * کاربر ۳۰ ثانیه پیش اپ را بسته بود. برای برنامه‌ای که «تا جای امکان آفلاین»
+ * کار می‌کند، این یعنی هر اجرا وابسته به شبکه و یک درخواست بی‌مصرف روی
+ * سرور. ۳۰ دقیقه هم تازگی را نگه می‌دارد، هم بار سرور را کم می‌کند.
+ */
+const PROFILE_FRESH_MS = 30 * 60 * 1000;
+
+/** ذخیرهٔ پروفایل + زمان نوشتنش (پایهٔ تصمیم «تازه است یا نه»). */
+function cacheProfile(user: UserProfile): void {
+  setJson(PROFILE_KEY, user);
+  setString(PROFILE_AT_KEY, String(Date.now()));
+}
 
 export type AuthStatus =
   | 'loading'
@@ -179,7 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return false;
         }
         setUserState(result.user);
-        setJson(PROFILE_KEY, result.user);
+        cacheProfile(result.user);
         setOffline(false);
         setStatus(result.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
         return true;
@@ -195,6 +220,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     await saveToken(null);
     await removeKey(PROFILE_KEY);
+    await removeKey(PROFILE_AT_KEY);
     try {
       await GoogleSignin.signOut();
     } catch {
@@ -215,7 +241,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await api.me();
       setUserState(res.user);
-      setJson(PROFILE_KEY, res.user);
+      cacheProfile(res.user);
       setOffline(false);
       setStatus(res.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
       return;
@@ -229,7 +255,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // محافظت در برابر پاسخی که فاقد user است (مثلاً onboarding قدیمی)
     if (!next) return;
     setUserState(next);
-    setJson(PROFILE_KEY, next);
+    cacheProfile(next);
     setStatus(next.onboardingDone ? 'signed-in' : 'needs-onboarding');
   }, []);
 
@@ -260,36 +286,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
        * در حالت عادی است.
        */
       const cached = await getJson<UserProfile>(PROFILE_KEY);
+      const cachedAt = Number((await getString(PROFILE_AT_KEY)) ?? 0) || 0;
       if (cached?.id) {
         setUserState(cached);
         setStatus(cached.onboardingDone ? 'signed-in' : 'needs-onboarding');
+
+        /**
+         * ⚠️ پروفایلِ تازه = **صفر درخواست**.
+         *
+         * نسخهٔ قبل همیشه `me` می‌زد؛ نتیجه: هر باز کردن اپ یک درخواست، و
+         * اگر شبکه/توکن مشکل داشت، برگشت به صفحهٔ ورود. با TTL سی‌روزه و
+         * این مسیر، «ورود یک‌بار» واقعاً یک‌بار است.
+         */
+        if (cachedAt && Date.now() - cachedAt < PROFILE_FRESH_MS) {
+          return;
+        }
       }
 
       try {
         const res = await api.me();
         setUserState(res.user);
-        setJson(PROFILE_KEY, res.user);
+        cacheProfile(res.user);
         setOffline(false);
         setStatus(res.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
         return;
       } catch (err) {
         /**
-         * ⚠️ تفکیک حیاتی: فقط خطای **احراز هویت** نشست را باطل می‌کند.
+         * ⚠️ تفکیک حیاتی: خطای احراز هویت فقط وقتی نشست را باطل می‌کند که
+         * **هیچ** پروفایل کش‌شده‌ای نداشته باشیم.
          *
-         * نسخهٔ قبل هر خطایی (از جمله قطعی شبکه یا تایم‌اوت ۳۰ ثانیه‌ای)
-         * را «توکن نامعتبر» می‌دید، توکن را پاک می‌کرد و کاربر هر بار که
-         * اپ را باز می‌کرد دوباره به صفحهٔ ورود می‌افتاد.
+         * `callApi` پیش از رسیدن خطا به این‌جا یک‌بار re-auth بی‌صدا را
+         * امتحان کرده است؛ پس ۴۰۱ در این نقطه یعنی «re-auth هم نشد» —
+         * معمولاً شبکه یا Play Services. با کش موجود، بیرون انداختن کاربر
+         * اشتباه است: او فقط باید آفلاین بماند.
          */
         const authFailed = err instanceof ApiError && err.isAuthError;
-        if (authFailed) {
+        if (authFailed && !cached?.id) {
           await saveToken(null);
           await removeKey(PROFILE_KEY);
+          await removeKey(PROFILE_AT_KEY);
           setUserState(null);
           setStatus('signed-out');
           return;
         }
 
-        // ۲. شبکه/سرور در دسترس نیست → با آخرین پروفایل شناخته‌شده ادامه بده
+        // شبکه/سرور/نشستِ کهنه → با آخرین پروفایل شناخته‌شده ادامه بده
         if (cached?.id) {
           setOffline(true);
           return;
@@ -308,6 +349,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const result = await performSignIn(true, lastMethodRef.current);
         if (result) {
           setUserState(result.user);
+          cacheProfile(result.user);
           setStatus(result.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
         }
         return result?.token ?? null;

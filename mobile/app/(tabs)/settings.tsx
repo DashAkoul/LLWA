@@ -10,8 +10,10 @@ import { api } from '../../src/api';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useTheme, type ThemeMode } from '../../src/theme/ThemeProvider';
 import { AppText, Button, Divider, MonoText, Pill, Screen, Sheet } from '../../src/ui';
+import { LanguagePicker } from '../../src/components/LanguagePicker';
+import { uiLanguageOptions } from '../../src/i18n/uiLanguages';
 import { TAB_DOCK_CLEARANCE } from './_layout';
-import i18n from '../../src/i18n';
+import i18n, { persistUiLanguage } from '../../src/i18n';
 
 /**
  * تنظیمات — چیدمان `UI/تنظیمات.html`.
@@ -24,13 +26,17 @@ import i18n from '../../src/i18n';
  * کلید جعلی برای اعلان‌هایی که سرور نمی‌فرستد ساخته نشده.
  */
 
-const LANGUAGES: { code: string; label: string; hint: string }[] = [
-  { code: 'fa', label: 'فارسی', hint: 'RTL' },
-  { code: 'en', label: 'English', hint: 'LTR' },
-  { code: 'ar', label: 'العربية', hint: 'RTL' },
-  { code: 'tr', label: 'Türkçe', hint: 'LTR' },
-  { code: 'ru', label: 'Русский', hint: 'LTR' },
-];
+/**
+ * ⚠️ فهرست زبان رابط از **کل کاتالوگ** می‌آید، نه پنج زبان دستی.
+ *
+ * نسخهٔ قبل یک آرایهٔ پنج‌عضوی ثابت داشت؛ کاربری که در صفحهٔ خوش‌آمد
+ * «Deutsch» را انتخاب کرده بود، در تنظیمات نمی‌توانست ببیندش و فکر می‌کرد
+ * زبانش ذخیره نشده.
+ */
+const UI_LANGUAGES = uiLanguageOptions();
+const RTL_BASES = new Set(['fa', 'ar', 'he', 'ur', 'ps', 'ckb', 'sd', 'yi', 'dv']);
+const directionOf = (code: string | undefined) =>
+  RTL_BASES.has(String(code ?? '').split('-')[0] ?? '') ? 'RTL' : 'LTR';
 
 const MINUTES = [10, 15, 20, 30, 45, 60];
 const REMINDER_TIMES = ['07:00', '12:00', '18:00', '20:00', '21:00', '22:00'];
@@ -44,6 +50,11 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { user, signOut, refreshUser } = useAuth();
   const [sheet, setSheet] = useState<SheetKind>(null);
+  /**
+   * انتخاب زبان رابط شیتِ خودش را دارد (نه `Sheet` عمومی): ۹۴ زبان با
+   * جست‌وجو باید داخل FlatList رندر شوند، وگرنه اسکرول شیت می‌شکند.
+   */
+  const [uiPickerOpen, setUiPickerOpen] = useState(false);
 
   const patch = async (body: Record<string, unknown>) => {
     await api.updateProfile(body).catch(() => null);
@@ -51,6 +62,9 @@ export default function SettingsScreen() {
   };
 
   const changeLanguage = async (code: string) => {
+    // ⚠️ اول ذخیرهٔ محلی: بدون این، زبان انتخابی در تنظیمات فقط تا اجرای
+    // بعدی زنده می‌ماند و اپ با زبان قدیمی بالا می‌آمد.
+    await persistUiLanguage(code);
     await i18nInstance.changeLanguage(code);
     await patch({ uiLanguage: code });
     setSheet(null);
@@ -71,8 +85,10 @@ export default function SettingsScreen() {
     ]);
   };
 
-  const langLabel = (code: string | undefined) =>
-    LANGUAGES.find((l) => l.code === code)?.label ?? (code ?? '—');
+  const langLabel = (code: string | undefined) => {
+    const base = String(code ?? '').split('-')[0];
+    return UI_LANGUAGES.find((l) => l.code === base)?.nativeName ?? (code ?? '—');
+  };
 
   const targetLabel = (() => {
     const code = user?.targetLanguage;
@@ -163,10 +179,8 @@ export default function SettingsScreen() {
             <SettingRow
               icon="language"
               label={t('mobile.settings.language')}
-              value={`${langLabel(i18nInstance.language)} · ${
-                LANGUAGES.find((l) => l.code === i18nInstance.language)?.hint ?? ''
-              }`}
-              onPress={() => setSheet('ui')}
+              value={`${langLabel(i18nInstance.language)} · ${directionOf(i18nInstance.language)}`}
+              onPress={() => setUiPickerOpen(true)}
               divider
             />
             <SettingRow
@@ -309,21 +323,19 @@ export default function SettingsScreen() {
         </View>
       </Screen>
 
+      {/* ── انتخاب زبان رابط (کل کاتالوگ، با جست‌وجو) ─────────────── */}
+      <LanguagePicker
+        visible={uiPickerOpen}
+        onClose={() => setUiPickerOpen(false)}
+        title={t('mobile.settings.language')}
+        selected={i18nInstance.language}
+        languages={UI_LANGUAGES}
+        onSelect={(lang) => changeLanguage(lang.code)}
+      />
+
       {/* ── شیت‌های انتخاب ────────────────────────────────────────── */}
       <Sheet visible={sheet !== null} onClose={() => setSheet(null)}>
         <View style={{ gap: 14, paddingBottom: 8 }}>
-          {sheet === 'ui' ? (
-            <ChoiceList
-              options={LANGUAGES.map((l) => ({
-                key: l.code,
-                label: l.label,
-                hint: l.hint,
-              }))}
-              selected={i18nInstance.language}
-              onSelect={changeLanguage}
-            />
-          ) : null}
-
           {sheet === 'target' ? (
             <ChoiceList
               options={(TARGET_LANGUAGES as unknown as {

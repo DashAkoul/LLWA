@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import {
   QueryClient,
   QueryClientProvider,
   dehydrate,
+  focusManager,
   hydrate,
   type DehydratedState,
 } from '@tanstack/react-query';
@@ -34,10 +35,17 @@ import { QUERY_CACHE_KEY, getJson, setJson } from '../src/storage/local';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // در اپ موبایل، بازگشت به اپ باید دادهٔ تازه بدهد ولی نه هر بار
-      staleTime: 60_000,
+      /**
+       * ⚠️ ۶۰ ثانیه کوتاه بود: با هر جابه‌جایی بین تب‌ها داده «کهنه» شمرده
+       * می‌شد و همان لحظه یک درخواست می‌رفت. برای صفحه‌هایی که با تغییر
+       * دقیقه عوض نمی‌شوند (نقشه، پیشرفت، فروشگاه) ۵ دقیقه هم تازه است و
+       * بار سرور را چند برابر کم می‌کند. صفحه‌هایی که واقعاً زنده‌اند
+       * (خانه، درس) staleTime خودشان را دارند.
+       */
+      staleTime: 5 * 60_000,
       retry: 1,
       refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       /**
        * ⚠️ offlineFirst: حتی وقتی سیستم «آفلاین» می‌گوید، درخواست را
        * امتحان کن. با networkMode پیش‌فرض (`online`) کوئری در حالت آفلاین
@@ -148,6 +156,18 @@ export default function RootLayout() {
       });
       setI18nReady(true);
     })();
+  }, []);
+
+  /**
+   * ⚠️ React Query در React Native خودش AppState را نمی‌شناسد. بدون این
+   * اتصال، `refetchInterval` وقتی اپ در پس‌زمینه است هم ادامه می‌دهد —
+   * یعنی گوشیِ در جیب هم هر ۵ ثانیه از سرور می‌پرسد «درس ساخته شد؟».
+   */
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      focusManager.setFocused(state === 'active');
+    });
+    return () => sub.remove();
   }, []);
 
   // ── کش دادهٔ صفحه‌ها: بازگردانی در بوت، نوشتن با تأخیر ─────────────

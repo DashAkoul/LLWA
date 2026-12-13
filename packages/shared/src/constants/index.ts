@@ -390,7 +390,14 @@ export const SKILL_LEVELS: {
   hintFa: string;
   hintEn: string;
 }[] = [
-  { code: 'ZERO', labelFa: 'از صفر', labelEn: 'From zero', hintFa: 'هیچ آشنایی ندارم', hintEn: 'No prior knowledge' },
+  /**
+   * ⚠️ «صفر» و «بسیار ضعیف» یک گزینه‌اند، نه دو تا.
+   *
+   * قاعدهٔ محصول: هر دو یعنی «آزمون تعیین سطح لازم نیست، از پایه شروع کن».
+   * وقتی دو گزینهٔ جدا بودند کاربر نمی‌دانست کدام را بزند و یکی از آن‌ها
+   * مسیر آزمون را باز می‌کرد — برخلاف انتظار.
+   */
+  { code: 'ZERO', labelFa: 'از صفر یا بسیار ضعیف', labelEn: 'From zero / very weak', hintFa: 'هیچ آشنایی ندارم', hintEn: 'No prior knowledge' },
   { code: 'A1', labelFa: 'مبتدی', labelEn: 'Beginner', hintFa: 'کلمات ساده می‌دانم', hintEn: 'I know simple words' },
   { code: 'A2', labelFa: 'پایه', labelEn: 'Elementary', hintFa: 'جملات ساده می‌سازم', hintEn: 'I can build simple sentences' },
   { code: 'B1', labelFa: 'متوسط', labelEn: 'Intermediate', hintFa: 'می‌توانم مکالمه کنم', hintEn: 'I can hold a conversation' },
@@ -469,12 +476,21 @@ export const LEARNING_GOALS: { code: string; labelFa: string; labelEn: string; i
 
 export const SECURITY = {
   /**
-   * ⚠️ ۱۵ دقیقه برای یک درس کافی نبود: کاربر مبتدی ممکن است ۲۰+ دقیقه در
-   * درس بماند؛ توکن وسط درس منقضی می‌شد و `complete-lesson` با 401
-   * **بی‌صدا** شکست می‌خورد (دکمهٔ «انجام شد» هیچ کاری نمی‌کرد).
-   * ۲ ساعت امن است و کلاینت هم روی 401 یک‌بار re-auth می‌کند.
+   * عمر نشست موبایل.
+   *
+   * ⚠️ تاریخچه — دو بار اشتباه شد:
+   *   ۱. ۱۵ دقیقه: کاربر مبتدی ۲۰+ دقیقه در درس می‌ماند؛ توکن وسط درس
+   *      منقضی می‌شد و `complete-lesson` با 401 **بی‌صدا** شکست می‌خورد.
+   *   ۲. ۲ ساعت: کافی بود برای یک درس، ولی **هر بار** باز کردن اپ پس از دو
+   *      ساعت یعنی توکن مرده. اگر re-auth بی‌صدا هم ممکن نبود (شبکهٔ ضعیف،
+   *      نبود Play Services)، کاربر دوباره به صفحهٔ ورود می‌افتاد — دقیقاً
+   *      چیزی که گزارش شد: «هر بار وارد اپ می‌شوم صفحهٔ ورود می‌آید».
+   *
+   * حالا ۳۰ روز است: نشست موبایل با «ورود یک‌بار» سازگار است. ریسکِ توکنِ
+   * بلندمدت با `users.is_blocked` در مسیر احراز هویت و سقف مصرف AI
+   * (`ai_attempt_log`) مهار می‌شود؛ خودِ JWT فقط هویت را حمل می‌کند.
    */
-  jwtTtlSeconds: 2 * 60 * 60,
+  jwtTtlSeconds: 30 * 24 * 60 * 60,
   initDataMaxAgeSeconds: 24 * 60 * 60,
   rateLimitPerMinute: 60,
   rateLimitPerDay: 2000,

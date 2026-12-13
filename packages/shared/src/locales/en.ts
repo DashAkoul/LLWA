@@ -761,6 +761,8 @@ export default {
         bullet3: "The result sets your starting point — it isn't a grade",
         start: "Start test",
         scoring: "Scoring…",
+        failed: "Couldn't build the test. The network or the AI service didn't respond.",
+        skip: "Skip the test and continue",
         resultTitle: "Your level is set",
         resultBody: "We start from here. You can retake the test whenever you like.",
         finishNote: "Your result is saved and you'll go to the home screen.",

@@ -110,6 +110,47 @@ export default function WelcomeScreen() {
         <MonoText size={13} tone="accent">
           LLWA
         </MonoText>
+
+        {/*
+          ── نقشهٔ راه بدون کلمه ────────────────────────────────────────
+          این صفحه **پیش از** انتخاب زبان دیده می‌شود، پس هیچ متنی نمی‌تواند
+          مقصودش را برساند. سه آیکون، ترتیب کار را می‌گویند:
+          زبان → حساب → درس. مرحلهٔ فعال (زبان) کهربایی و بقیه محو هستند،
+          پس کاربر می‌فهمد «اینجا اول زبان را انتخاب می‌کنم».
+        */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
+          {(
+            [
+              { icon: 'language-outline', active: true },
+              { icon: 'person-outline', active: false },
+              { icon: 'book-outline', active: false },
+            ] as const
+          ).map((s, i) => (
+            <View key={s.icon} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {i > 0 ? (
+                <Ionicons name="chevron-back" size={12} color={colors.textMuted} />
+              ) : null}
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: s.active ? colors.accent : colors.bgSecondary,
+                  borderWidth: s.active ? 0 : 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <Ionicons
+                  name={s.icon}
+                  size={17}
+                  color={s.active ? colors.onInverseSurface : colors.textMuted}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
       </View>
 
       {/* ── جست‌وجو (بدون متن راهنما — فقط آیکون) ─────────────────── */}

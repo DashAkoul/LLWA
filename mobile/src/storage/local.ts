@@ -14,6 +14,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /** آخرین پروفایل شناخته‌شدهٔ کاربر — برای بوت آفلاین */
 export const PROFILE_KEY = 'llwa.cache.profile';
+/**
+ * زمان نوشتن پروفایل (ms).
+ *
+ * ⚠️ برای «چقدر تازه است؟» لازم است. بدون آن، بوت مجبور بود برای اطمینان از
+ * تازگی همیشه `me` را صدا بزند — یک درخواست اضافه در **هر** باز کردن اپ.
+ */
+export const PROFILE_AT_KEY = 'llwa.cache.profileAt';
 /** کش دادهٔ صفحه‌ها (React Query) */
 export const QUERY_CACHE_KEY = 'llwa.cache.queries';
 /** زبان رابط انتخاب‌شده در اولین اجرا */

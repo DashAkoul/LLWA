@@ -211,14 +211,51 @@ export default function CalibrationScreen() {
             <Bullet text={t('mobile.calibration.bullet2')} />
             <Bullet text={t('mobile.calibration.bullet3')} />
           </Card>
+
+          {/*
+            ⚠️ شکستِ ساخت آزمون باید **دیده** شود، نه اینکه دکمه ساکت بماند.
+            نسخهٔ قبل هیچ شاخهٔ خطایی نداشت: اگر سرویس هوش مصنوعی یا شبکه
+            پاسخ نمی‌داد، اسپینر دکمه تمام می‌شد و کاربر روی همان صفحه گیر
+            می‌کرد — که از بیرون «آزمون بالا نمی‌آید» دیده می‌شد.
+          */}
+          {startMut.isError ? (
+            <Card style={{ gap: 10, borderColor: colors.warning }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="cloud-offline-outline" size={17} color={colors.warning} />
+                <AppText variant="body" weight="700" style={{ color: colors.text }}>
+                  {t('mobile.calibration.failed')}
+                </AppText>
+              </View>
+              <Button
+                label={t('common.retry')}
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                onPress={() => startMut.mutate()}
+              />
+            </Card>
+          ) : null}
         </View>
 
-        <Button
-          label={t('mobile.calibration.start')}
-          onPress={() => startMut.mutate()}
-          loading={startMut.isPending}
-          size="lg"
-        />
+        <View style={{ gap: 10 }}>
+          <Button
+            label={t('mobile.calibration.start')}
+            onPress={() => startMut.mutate()}
+            loading={startMut.isPending}
+            size="lg"
+          />
+          {/*
+            راه خروج همیشه باز است: آزمون بخشی از راه‌اندازی است، پس کاربر
+            نباید به‌خاطر یک خطای سرور در آنبوردینگ زندانی شود.
+          */}
+          {fromOnboarding ? (
+            <Pressable onPress={leave} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <AppText variant="small" tone="textHint">
+                {t('mobile.calibration.skip')}
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     );
   }

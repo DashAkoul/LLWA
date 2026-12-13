@@ -16,7 +16,6 @@ import { useAuth } from '../src/auth/AuthProvider';
 import { useTheme } from '../src/theme/ThemeProvider';
 import { AppText, Button, MonoText, Pill } from '../src/ui';
 import { LanguagePicker, type LanguageOption } from '../src/components/LanguagePicker';
-import { uiLanguageOptions } from '../src/i18n/uiLanguages';
 import i18n from '../src/i18n';
 
 /**
@@ -29,9 +28,14 @@ import i18n from '../src/i18n';
  * است (یک قطعه برای هر قدم)، نه یک نوار پیوسته — چون تعداد قدم‌ها با
  * انتخاب زبان هدف عوض می‌شود و نوار پیوسته پرش می‌کرد.
  *
- * ترتیب قدم‌ها (مطابق طرح مرجع):
- *   ۱ زبان رابط → ۲ بازهٔ سنی → ۳ زبان هدف → ۴ گویش → ۵ هدف → ۶ زمان
- *   روزانه → ۷ سطح خوداظهاری
+ * ترتیب قدم‌ها:
+ *   بازهٔ سنی → زبان هدف → گویش → هدف → زمان روزانه → سطح خوداظهاری
+ *
+ * ⚠️ قدمِ «زبان رابط» این‌جا نیست و نباید برگردد: زبان **قبل از ورود**
+ * در `/welcome` انتخاب می‌شود (الزام «اول زبان، بعد ورود»). پرسیدن دوبارهٔ
+ * همان سؤال بعد از ورود، هم گیج‌کننده بود و هم دلیلی که کاربر می‌گفت
+ * «صفحهٔ زبان فقط ۵ زبان دارد» — آن صفحه قدمِ تکراریِ آنبوردینگ بود، نه
+ * صفحهٔ اصلی انتخاب زبان.
  *
  * ⚠️ قدم سطح **آخر** است، چون نتیجه‌اش مسیر را عوض می‌کند:
  *   • «از صفر»  ⇒ راه‌اندازی تمام و مستقیم به خانه
@@ -40,15 +44,7 @@ import i18n from '../src/i18n';
 
 const MINUTE_OPTIONS = [10, 15, 20, 30, 45, 60];
 
-type Step = 'ui' | 'age' | 'target' | 'dialect' | 'goal' | 'minutes' | 'level';
-
-/**
- * زبان رابط — کل کاتالوگ (مثل زبان هدف)، با نشان `EN` برای زبان‌هایی که
- * بستهٔ ترجمه‌شان کامل نیست. ⚠️ پیش از این
- * `TARGET_LANGUAGES.filter(l => l.uiTranslated)` بود که همیشه فقط ۵ مورد
- * برمی‌گرداند، درحالی‌که کاتالوگ ۹۴ زبان دارد.
- */
-const UI_OPTIONS = uiLanguageOptions();
+type Step = 'age' | 'target' | 'dialect' | 'goal' | 'minutes' | 'level';
 
 export default function OnboardingScreen() {
   const { t } = useTranslation();
@@ -61,16 +57,16 @@ export default function OnboardingScreen() {
   const fa = (i18n.language ?? 'fa').startsWith('fa');
   const pick = (faText: string, enText: string) => (fa ? faText : enText);
 
-  const [step, setStep] = useState<Step>('ui');
+  const [step, setStep] = useState<Step>('age');
   /**
-   * ⚠️ `string` است نه `UiLanguage`: کاربر می‌تواند از کل کاتالوگ انتخاب
-   * کند، ولی فقط پنج زبان بستهٔ ترجمه دارند. سرور هم همین را می‌پذیرد
-   * (`UI_LANGUAGE_CODES` هشتاد و چند کد دارد). نوعِ پنج‌عضوی فقط برای
-   * `localeCodes` معنا داشت و این‌جا گمراه‌کننده بود.
+   * زبان رابط همان چیزی است که کاربر پیش از ورود انتخاب کرده؛ از i18n
+   * خوانده می‌شود تا با متن‌های روی صفحه یکی باشد.
+   *
+   * ⚠️ نوعش `string` است نه `UiLanguage`: کاربر می‌تواند از کل کاتالوگ
+   * انتخاب کند، ولی فقط پنج زبان بستهٔ ترجمه دارند. سرور هم همین را
+   * می‌پذیرد.
    */
-  const [uiLanguage, setUiLanguage] = useState<string>(
-    user?.uiLanguage ?? i18n.language ?? 'fa'
-  );
+  const uiLanguage = i18n.language ?? user?.uiLanguage ?? 'fa';
   const [ageGroup, setAgeGroup] = useState<string | null>(user?.ageGroup ?? null);
   const [targetLanguage, setTargetLanguage] = useState<string | null>(null);
   const [dialect, setDialect] = useState<string | null>(null);
@@ -78,7 +74,6 @@ export default function OnboardingScreen() {
   const [learningGoal, setLearningGoal] = useState<string | null>(null);
   const [dailyMinutes, setDailyMinutes] = useState<number>(15);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [uiPickerOpen, setUiPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const selectedLanguage = useMemo<LanguageOption | null>(() => {
@@ -90,7 +85,6 @@ export default function OnboardingScreen() {
   const hasDialects = Boolean(selectedLanguage?.dialects?.length);
 
   const steps: Step[] = [
-    'ui',
     'age',
     'target',
     ...(hasDialects ? (['dialect'] as Step[]) : []),
@@ -242,27 +236,6 @@ export default function OnboardingScreen() {
         </View>
 
         <View style={{ gap: 8 }}>
-          {/*
-            ── زبان رابط ───────────────────────────────────────────
-            مثل زبان هدف: یک ردیف که شیتِ جست‌وجوپذیر را باز می‌کند. با
-            ردیف‌های درون‌خطی، ۹۴ زبان داخل ScrollView صفحه رندر می‌شد و
-            اسکرول می‌شکست.
-          */}
-          {step === 'ui'
-            ? (() => {
-                const current = UI_OPTIONS.find((l) => l.code === uiLanguage);
-                return (
-                  <OptionCard
-                    title={current ? `${current.flag ?? ''} ${current.nativeName}`.trim() : '—'}
-                    desc={current?.labelEn}
-                    active
-                    onPress={() => setUiPickerOpen(true)}
-                    trailingIcon="chevron-down"
-                  />
-                );
-              })()
-            : null}
-
           {/* ── بازهٔ سنی ─────────────────────────────────────────── */}
           {step === 'age'
             ? AGE_GROUPS.map((g) => (
@@ -378,19 +351,6 @@ export default function OnboardingScreen() {
       </View>
 
       <LanguagePicker
-        visible={uiPickerOpen}
-        onClose={() => setUiPickerOpen(false)}
-        title={t('mobile.onboarding.kickerUi')}
-        selected={uiLanguage}
-        languages={UI_OPTIONS}
-        onSelect={(lang) => {
-          setUiLanguage(lang.code);
-          i18n.changeLanguage(lang.code).catch(() => {});
-          goNext();
-        }}
-      />
-
-      <LanguagePicker
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}
         title={t('mobile.settings.targetLanguage')}
@@ -411,11 +371,6 @@ function capitalize(s: string): string {
 
 /** متن هر قدم — بیرون از کامپوننت تا در هر رندر بازسازی نشود. */
 const STEP_COPY: Record<Step, { kickerKey: string; titleKey: string; subtitleKey: string }> = {
-  ui: {
-    kickerKey: 'mobile.onboarding.kickerUi',
-    titleKey: 'mobile.onboarding.titleUi',
-    subtitleKey: 'mobile.onboarding.subtitleUi',
-  },
   age: {
     kickerKey: 'mobile.onboarding.kickerAge',
     titleKey: 'mobile.onboarding.titleAge',
