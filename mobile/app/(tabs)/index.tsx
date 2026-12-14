@@ -282,6 +282,44 @@ export default function HomeScreen() {
           </AppText>
         </View>
 
+        {/**
+         * ── جای کاربر در مسیر ─────────────────────────────────────
+         * «خانه» می‌گوید امروز چه کاری، ولی کاربر باید بداند این کار در
+         * کدام ایستگاه و گام است. یک ردیف کوتاه + لینک به نقشه.
+         */}
+        {data?.roadmap?.current ? (
+          <Pressable
+            onPress={() => router.push('/(tabs)/roadmap')}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              borderRadius: 16,
+              backgroundColor: colors.bgSecondary,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Ionicons name="navigate" size={14} color={colors.accent} />
+            <View style={{ flex: 1, gap: 1 }}>
+              <AppText variant="caption" weight="700" numberOfLines={1}>
+                {data.roadmap.current.stepTitle}
+              </AppText>
+              <AppText variant="tiny" tone="textHint" numberOfLines={1}>
+                {t('mobile.roadmap.stationOf', {
+                  index: data.roadmap.current.stationOrdinal,
+                  total: data.roadmap.stations.length,
+                })}
+              </AppText>
+            </View>
+            <MonoText size={10} tone="accent">
+              {`${data.roadmap.progressPct}%`}
+            </MonoText>
+            <Ionicons name="chevron-back" size={15} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+
         {/* ── قهرمان: درس امروز روی کارت کهربایی ───────────────────── */}
         {locked ? (
           <GoldCard style={{ gap: 12 }}>

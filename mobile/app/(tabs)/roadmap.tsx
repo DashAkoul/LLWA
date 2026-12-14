@@ -5,16 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../../src/api';
+import { api, type RoadmapStation, type RoadmapStep } from '../../src/api';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useTheme } from '../../src/theme/ThemeProvider';
-import { useSpeech } from '../../src/hooks/useSpeech';
 import {
   AppText,
   Button,
   EmptyState,
   GoldCard,
-  IconCircle,
   MonoText,
   Pill,
   Screen,
@@ -23,13 +21,17 @@ import {
 import { TAB_DOCK_CLEARANCE } from './_layout';
 
 /**
- * آموزش (مسیر) — چیدمان `UI/آموزش.html`.
+ * مسیر — نقشهٔ پنج‌سطحی: نقشه → ایستگاه → گام → چرخه → درس.
  *
- * چرا این تب لازم است؟ «خانه» فقط اقدام امروز را می‌گوید، ولی یادگیرنده
- * باید ببیند کجای مسیر است و چه چیزی در پیش دارد. این صفحه همان نقشه است:
- *   • کارت کهربایی = درس فعال امروز (تنها اقدام اصلی صفحه)
- *   • کارت سفید = عبارت کلیدی درس با تلفظ (لمس‌کردنی، پخش صوت)
- *   • فهرست روزها = بقیهٔ فصل با وضعیت هر روز
+ * چرا این صفحه بازنویسی شد: پیش از این فقط «درس امروز + ۷ روز چرخه» بود،
+ * یعنی کاربر هیچ‌وقت نمی‌دید کجای مسیر بزرگ‌تر ایستاده. قاعدهٔ محصول این است
+ * که نقشهٔ کلان (مقصد + ایستگاه‌ها) و موقعیت فعلی (ایستگاه/گام/چرخه) همیشه
+ * دیده شود — این صفحه همان قرارداد را اجرا می‌کند.
+ *
+ * ترتیب اطلاعات = ترتیب پرسش‌های ذهن یادگیرنده:
+ *   ۱. به کجا می‌روم؟        → کارت مقصد (can-do)
+ *   ۲. الان کجایم؟           → کارت موقعیت
+ *   ۳. چند قدم مانده؟        → فهرست ایستگاه‌ها، ایستگاه جاری باز است
  */
 export default function RoadmapScreen() {
   const { t } = useTranslation();
@@ -37,29 +39,21 @@ export default function RoadmapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
-  const { speak, isLoading: speechLoading } = useSpeech();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['home'],
     queryFn: () => api.home(),
   });
 
+  const roadmap = data?.roadmap ?? null;
+  const current = roadmap?.current ?? null;
   const lesson = data?.lesson ?? null;
-  const cycle = data?.cycle ?? null;
-  const days = cycle?.days ?? [];
 
-  /** سطح — مثل «EN · B1» */
   const levelLabel = useMemo(() => {
     const lang = (user?.targetLanguage ?? 'en').toUpperCase();
     const stage = data?.map?.currentStage?.trim();
     return stage ? `${lang} · ${stage}` : lang;
   }, [user?.targetLanguage, data?.map?.currentStage]);
-
-  /** عبارت کلیدی — اولین آیتم درس امروز (واژه + تلفظ + مثال). */
-  const keyItem = lesson?.part1?.items?.[0] ?? null;
-  const speaking = keyItem
-    ? speechLoading(keyItem.term, user?.targetLanguage ?? 'en')
-    : false;
 
   if (isLoading) {
     return (
@@ -71,7 +65,7 @@ export default function RoadmapScreen() {
     );
   }
 
-  if (isError || !data) {
+  if (isError && !data) {
     return (
       <Screen bottomInset={TAB_DOCK_CLEARANCE}>
         <View style={{ paddingTop: insets.top + 12 }}>
@@ -140,321 +134,506 @@ export default function RoadmapScreen() {
         </View>
       </View>
 
-      <View style={{ paddingHorizontal: 20, gap: 24, paddingTop: 8 }}>
-        {/* ── عنوان صفحه ──────────────────────────────────────────── */}
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 10,
-          }}
-        >
-          <View style={{ gap: 2 }}>
-            <AppText variant="caption" weight="600" tone="accent">
-              {t('mobile.roadmap.kicker')}
-            </AppText>
-            <AppText variant="h1" weight="800">
-              {t('mobile.roadmap.title')}
-            </AppText>
+      <View style={{ paddingHorizontal: 20, gap: 22, paddingTop: 8 }}>
+        {/* ── عنوان + وضعیت نقشه ──────────────────────────────────── */}
+        <View style={{ gap: 8 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-end',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <View style={{ gap: 2, flex: 1 }}>
+              <AppText variant="caption" weight="600" tone="accent">
+                {t('mobile.roadmap.kicker')}
+              </AppText>
+              <AppText variant="h1" weight="800">
+                {t('mobile.roadmap.title')}
+              </AppText>
+            </View>
+            {roadmap ? (
+              <Pill
+                label={
+                  roadmap.locked ? t('mobile.roadmap.locked') : t('mobile.roadmap.draft')
+                }
+                tone={roadmap.locked ? 'successSoft' : 'warningSoft'}
+                color={roadmap.locked ? 'success' : 'warning'}
+                style={{ alignSelf: 'center' }}
+              />
+            ) : null}
           </View>
-          <Pill
-            label={`UNIT ${String(cycle?.cycleNumber ?? 1).padStart(2, '0')}`}
-            tone="bgSecondary"
-            color="accent"
-          />
+          {roadmap ? (
+            <AppText variant="caption" tone="textHint">
+              {roadmap.locked ? t('mobile.roadmap.lockedHint') : t('mobile.roadmap.draftHint')}
+            </AppText>
+          ) : null}
         </View>
 
-        {/* ── قهرمان: درس فعال ────────────────────────────────────── */}
-        {lesson ? (
-          <GoldCard onPress={() => router.push(`/lesson/${lesson.id}`)} style={{ gap: 16 }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
-              <View style={{ flex: 1, gap: 4 }}>
+        {!roadmap ? (
+          <EmptyState
+            icon="map-outline"
+            title={t('mobile.roadmap.empty')}
+            body={t('mobile.roadmap.emptyBody')}
+            action={t('common.retry')}
+            onAction={() => refetch()}
+          />
+        ) : (
+          <>
+            {/* ── قهرمان: مقصد و پیشرفت ────────────────────────────── */}
+            <GoldCard style={{ gap: 14 }}>
+              <View style={{ gap: 4 }}>
                 <AppText
                   variant="caption"
                   weight="600"
                   style={{ color: colors.onInverseSurface, opacity: 0.75 }}
                 >
-                  {t('mobile.roadmap.unitLabel', {
-                    cycle: cycle?.cycleNumber ?? 1,
-                    day: lesson.dayNumber,
-                    total: cycle?.progress.totalDays ?? days.length,
-                  })}
+                  {t('mobile.roadmap.destination')}
                 </AppText>
                 <AppText
                   variant="title"
                   weight="800"
-                  numberOfLines={2}
                   style={{ color: colors.onInverseSurface }}
+                  numberOfLines={3}
                 >
-                  {lesson.titleFa?.trim() || lesson.title}
+                  {roadmap.outcome?.trim() || roadmap.stations.at(-1)?.canDo || '—'}
                 </AppText>
               </View>
+
+              <View style={{ gap: 6 }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <AppText
+                    variant="caption"
+                    style={{ color: colors.onInverseSurface, opacity: 0.75 }}
+                  >
+                    {t('mobile.roadmap.progressLabel')}
+                  </AppText>
+                  <MonoText size={11} tone="onInverseSurface">
+                    {`${roadmap.progressPct}%`}
+                  </MonoText>
+                </View>
+                <View
+                  style={{
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: colors.onInverseSurface,
+                    opacity: 0.25,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${Math.max(2, roadmap.progressPct)}%`,
+                      height: '100%',
+                      borderRadius: 4,
+                      backgroundColor: colors.onInverseSurface,
+                    }}
+                  />
+                </View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <MonoText size={10} tone="onInverseSurface" style={{ opacity: 0.8 }}>
+                    {t('mobile.roadmap.cyclesDone', {
+                      done: roadmap.completedCycles,
+                      total: roadmap.totalCycles,
+                    })}
+                  </MonoText>
+                  {roadmap.estimate.cyclesMax ? (
+                    <MonoText size={10} tone="onInverseSurface" style={{ opacity: 0.8 }}>
+                      {t('mobile.roadmap.estimateWeeks', {
+                        min: roadmap.estimate.cyclesMin,
+                        max: roadmap.estimate.cyclesMax,
+                      })}
+                    </MonoText>
+                  ) : null}
+                </View>
+              </View>
+            </GoldCard>
+
+            {/* ── مقصد: توانایی‌های پایانی ─────────────────────────── */}
+            {roadmap.canDo.length > 0 ? (
+              <WhiteCard style={{ padding: 18, gap: 10 }}>
+                <AppText variant="caption" weight="700" style={{ color: '#475569' }}>
+                  {t('mobile.roadmap.destinationHint')}
+                </AppText>
+                <View style={{ gap: 8 }}>
+                  {roadmap.canDo.slice(0, 5).map((line, i) => (
+                    <View
+                      key={`${i}-${line.slice(0, 12)}`}
+                      style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}
+                    >
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={16}
+                        color={colors.accent}
+                        style={{ marginTop: 2 }}
+                      />
+                      <AppText
+                        variant="small"
+                        style={{ color: '#475569', flex: 1 }}
+                        numberOfLines={2}
+                      >
+                        {line}
+                      </AppText>
+                    </View>
+                  ))}
+                </View>
+              </WhiteCard>
+            ) : null}
+
+            {/* ── موقعیت فعلی ──────────────────────────────────────── */}
+            {current ? (
               <View
                 style={{
-                  width: 40,
-                  height: 40,
                   borderRadius: 20,
-                  backgroundColor: colors.onInverseSurface,
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  borderWidth: 1.5,
+                  borderColor: colors.accentRing,
+                  backgroundColor: colors.accentSoft,
+                  padding: 16,
+                  gap: 8,
                 }}
               >
-                <Ionicons
-                  name={lesson.isCompleted ? 'refresh' : 'play'}
-                  size={18}
-                  color={colors.accent}
-                />
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="navigate" size={14} color={colors.accent} />
+                    <AppText variant="caption" weight="700" tone="accent">
+                      {t('mobile.roadmap.position')}
+                    </AppText>
+                  </View>
+                  <MonoText size={10} tone="accent">
+                    {t('mobile.roadmap.stationOf', {
+                      index: current.stationOrdinal,
+                      total: roadmap.stations.length,
+                    })}
+                  </MonoText>
+                </View>
+
+                <AppText variant="bodyLg" weight="800" numberOfLines={2}>
+                  {current.stepTitle}
+                </AppText>
+                <AppText variant="small" tone="textHint" numberOfLines={3}>
+                  {current.competency}
+                </AppText>
+
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    marginTop: 2,
+                  }}
+                >
+                  <Pill
+                    label={t('mobile.roadmap.cycleOf', {
+                      index: current.cycleOrdinal,
+                      total:
+                        roadmap.stations
+                          .find((s) => s.ordinal === current.stationOrdinal)
+                          ?.steps.find((s) => s.ordinal === current.stepOrdinal)
+                          ?.totalCycles ?? current.cycleOrdinal,
+                    })}
+                    tone="bgSecondary"
+                    color="text"
+                  />
+                  {current.dayNumber ? (
+                    <Pill
+                      label={t('mobile.roadmap.dayOf', { day: current.dayNumber })}
+                      tone="bgSecondary"
+                      color="text"
+                    />
+                  ) : null}
+                </View>
+
+                {lesson ? (
+                  <Button
+                    label={lesson.isCompleted ? t('common.done') : t('mobile.roadmap.resume')}
+                    size="sm"
+                    icon={lesson.isCompleted ? 'refresh' : 'play'}
+                    onPress={() => router.push(`/lesson/${lesson.id}`)}
+                    style={{ marginTop: 4 }}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* ── ایستگاه‌ها ───────────────────────────────────────── */}
+            <View style={{ gap: 10 }}>
+              <AppText variant="title" weight="700">
+                {t('mobile.roadmap.sections')}
+              </AppText>
+
+              <View style={{ gap: 10 }}>
+                {roadmap.stations.map((station) => (
+                  <StationCard
+                    key={station.ordinal}
+                    station={station}
+                    total={roadmap.stations.length}
+                  />
+                ))}
               </View>
             </View>
-
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-              }}
-            >
-              <MonoText size={11} tone="onInverseSurface" style={{ opacity: 0.8 }}>
-                {`${lesson.durationSeconds ? Math.round(lesson.durationSeconds / 60) : 0} MIN · ${lesson.kind}`}
-              </MonoText>
-              <Button
-                label={lesson.isCompleted ? t('common.done') : t('mobile.roadmap.resume')}
-                size="sm"
-                fullWidth={false}
-                variant="secondary"
-                style={{ backgroundColor: colors.onInverseSurface }}
-                onPress={() => router.push(`/lesson/${lesson.id}`)}
-              />
-            </View>
-          </GoldCard>
-        ) : (
-          <GoldCard style={{ gap: 10, alignItems: 'center', paddingVertical: 28 }}>
-            <Ionicons name="map-outline" size={26} color={colors.onInverseSurface} />
-            <AppText variant="bodyLg" weight="800" style={{ color: colors.onInverseSurface }}>
-              {t('mobile.home.noCycle')}
-            </AppText>
-            <AppText
-              variant="small"
-              align="center"
-              style={{ color: colors.onInverseSurface, opacity: 0.8 }}
-            >
-              {t('mobile.home.generatingHint')}
-            </AppText>
-          </GoldCard>
+          </>
         )}
+      </View>
+    </Screen>
+  );
+}
 
-        {/* ── کارت سفید: عبارت کلیدی ──────────────────────────────── */}
-        {keyItem ? (
-          <WhiteCard style={{ padding: 20, gap: 14 }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <AppText variant="caption" weight="600" style={{ color: '#475569' }}>
-                {t('mobile.roadmap.keyPhrase')}
-              </AppText>
-              <Pressable
-                onPress={() => speak(keyItem.term, user?.targetLanguage ?? 'en')}
-                accessibilityLabel={t('mobile.lesson.playAudio')}
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  backgroundColor: colors.accent,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {speaking ? (
-                  <ActivityIndicator size="small" color={colors.onInverseSurface} />
-                ) : (
-                  <Ionicons name="volume-high" size={17} color={colors.onInverseSurface} />
-                )}
-              </Pressable>
-            </View>
+// ─────────────────────────────────────────────────────────────────────
+// کارت ایستگاه
+// ─────────────────────────────────────────────────────────────────────
 
-            <View style={{ gap: 4 }}>
-              <AppText
-                variant="title"
-                weight="800"
-                style={{
-                  color: colors.onInverseSurface,
-                  writingDirection: 'ltr',
-                  textAlign: 'left',
-                }}
-              >
-                {keyItem.term}
-              </AppText>
-              {keyItem.pronunciation ? (
-                <AppText
-                  variant="small"
-                  style={{ color: '#475569', writingDirection: 'ltr', textAlign: 'left' }}
-                >
-                  {keyItem.pronunciation}
-                </AppText>
-              ) : null}
-            </View>
+function StationCard({ station, total }: { station: RoadmapStation; total: number }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
 
-            {keyItem.exampleTranslation || keyItem.meaning ? (
-              <AppText
-                variant="body"
-                style={{
-                  color: '#475569',
-                  borderTopWidth: 1,
-                  borderTopColor: '#E2E8F0',
-                  paddingTop: 12,
-                }}
-              >
-                {keyItem.exampleTranslation || keyItem.meaning}
-              </AppText>
-            ) : null}
-          </WhiteCard>
-        ) : null}
+  const tone = useMemo(() => {
+    switch (station.status) {
+      case 'completed':
+        return { bg: colors.successSoft, fg: colors.success, icon: 'checkmark' as const };
+      case 'active':
+      case 'remediation':
+        return { bg: colors.accent, fg: colors.onInverseSurface, icon: 'flag' as const };
+      case 'skipped':
+        return { bg: colors.bgSecondary, fg: colors.textMuted, icon: 'play-skip-forward' as const };
+      default:
+        return { bg: colors.bgSecondary, fg: colors.textMuted, icon: 'ellipse-outline' as const };
+    }
+  }, [station.status, colors]);
 
-        {/* ── فهرست روزهای فصل ────────────────────────────────────── */}
-        <View style={{ gap: 10 }}>
-          <AppText variant="title" weight="700">
-            {t('mobile.roadmap.sections')}
+  const done = station.status === 'completed';
+
+  return (
+    <View
+      style={{
+        borderRadius: 22,
+        borderWidth: station.isCurrent ? 1.5 : 1,
+        borderColor: station.isCurrent ? colors.accentRing : colors.border,
+        backgroundColor: colors.card,
+        padding: 16,
+        gap: 12,
+        opacity: !station.isCurrent && !done ? 0.85 : 1,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        <View
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            backgroundColor: tone.bg,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name={tone.icon} size={16} color={tone.fg} />
+        </View>
+
+        <View style={{ flex: 1, gap: 3 }}>
+          <MonoText size={10} tone="textMuted">
+            {t('mobile.roadmap.stationOf', { index: station.ordinal, total })}
+          </MonoText>
+          <AppText variant="body" weight="700" numberOfLines={2}>
+            {station.title}
           </AppText>
+          {station.canDo ? (
+            <AppText variant="caption" tone="textHint" numberOfLines={2}>
+              {station.canDo}
+            </AppText>
+          ) : null}
+        </View>
 
-          {days.length === 0 ? (
-            <EmptyState
-              icon="map-outline"
-              title={t('mobile.home.noCycle')}
-              body={t('mobile.home.generatingHint')}
-            />
+        {done ? (
+          <Pill label={t('mobile.roadmap.done')} tone="successSoft" color="success" />
+        ) : station.isCurrent ? (
+          <MonoText size={10} tone="accent">
+            {t('mobile.roadmap.now')}
+          </MonoText>
+        ) : null}
+      </View>
+
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+          paddingTop: 10,
+        }}
+      >
+        <MonoText size={10} tone="textHint">
+          {t('mobile.roadmap.stepsDone', {
+            done: station.completedSteps,
+            total: station.totalSteps,
+          })}
+        </MonoText>
+        {station.isCurrent ? (
+          <MonoText size={10} tone="accent">
+            {t('mobile.roadmap.stepOf', {
+              index: station.steps.find((s) => s.isCurrent)?.ordinal ?? 1,
+              total: station.totalSteps,
+            })}
+          </MonoText>
+        ) : null}
+      </View>
+
+      {/* گام‌ها فقط برای ایستگاه جاری باز می‌شوند — نه برای همه */}
+      {station.isCurrent ? (
+        <View style={{ gap: 8 }}>
+          {station.steps.map((step) => (
+            <StepRow key={step.ordinal} step={step} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function StepRow({ step }: { step: RoadmapStep }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+
+  const done = step.status === 'completed';
+
+  return (
+    <View
+      style={{
+        borderRadius: 16,
+        backgroundColor: step.isCurrent ? colors.accentSoft : colors.bgSecondary,
+        borderWidth: step.isCurrent ? 1 : 0,
+        borderColor: colors.accentRing,
+        padding: 12,
+        gap: 8,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+        <View
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 11,
+            backgroundColor: done
+              ? colors.successSoft
+              : step.isCurrent
+                ? colors.accent
+                : colors.card,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {done ? (
+            <Ionicons name="checkmark" size={12} color={colors.success} />
           ) : (
-            <View style={{ gap: 8 }}>
-              {days.map((d) => {
-                const tone = d.isCompleted
-                  ? { bg: colors.successSoft, fg: colors.success, icon: 'checkmark' as const }
-                  : d.isActive
-                    ? { bg: colors.accent, fg: colors.onInverseSurface, icon: 'play' as const }
-                    : d.isLocked
-                      ? { bg: colors.bgSecondary, fg: colors.textMuted, icon: 'lock-closed' as const }
-                      : {
-                          bg: colors.bgSecondary,
-                          fg: colors.textHint,
-                          icon: 'ellipse-outline' as const,
-                        };
-
-                return (
-                  <Pressable
-                    key={d.dayNumber}
-                    disabled={d.isLocked}
-                    onPress={() => lesson && router.push(`/lesson/${lesson.id}`)}
-                    style={({ pressed }) => ({
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      padding: 14,
-                      borderRadius: 20,
-                      backgroundColor: colors.card,
-                      borderWidth: d.isActive ? 1.5 : 1,
-                      borderColor: d.isActive ? colors.accentRing : colors.border,
-                      opacity: d.isLocked ? 0.55 : pressed ? 0.85 : 1,
-                    })}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-                      <View
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 20,
-                          backgroundColor: tone.bg,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Ionicons name={tone.icon} size={17} color={tone.fg} />
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <AppText variant="body" weight="700" numberOfLines={1}>
-                          {d.title}
-                        </AppText>
-                        <AppText variant="caption" tone="textHint" numberOfLines={1}>
-                          {d.objectiveFa?.trim() || d.objective || d.phase || `D${d.dayNumber}`}
-                        </AppText>
-                      </View>
-                    </View>
-
-                    {d.isCompleted ? (
-                      <Pill
-                        label={t('mobile.roadmap.done')}
-                        tone="successSoft"
-                        color="success"
-                        style={{ alignSelf: 'center' }}
-                      />
-                    ) : d.isActive ? (
-                      <MonoText size={11} tone="accent">
-                        {t('mobile.roadmap.now')}
-                      </MonoText>
-                    ) : (
-                      <Ionicons name="chevron-back" size={16} color={colors.textMuted} />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+            <MonoText size={9} tone={step.isCurrent ? 'onInverseSurface' : 'textMuted'}>
+              {step.ordinal}
+            </MonoText>
           )}
         </View>
 
-        {/* ── نقشهٔ کلی ───────────────────────────────────────────── */}
-        {data.map ? (
-          <View
-            style={{
-              borderRadius: 24,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.card,
-              padding: 16,
-              gap: 10,
-            }}
-          >
-            <View
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-            >
-              <AppText variant="caption" tone="textHint">
-                {t('mobile.home.stage')}
-              </AppText>
-              <MonoText size={11} tone="accent">
-                {`${data.map.stageIndex} / ${data.map.totalStages}`}
-              </MonoText>
-            </View>
-            <AppText variant="bodyLg" weight="700">
-              {data.map.currentStage}
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="small" weight="700" numberOfLines={2}>
+            {step.title}
+          </AppText>
+          {step.competency ? (
+            <AppText variant="tiny" tone="textHint" numberOfLines={2}>
+              {step.competency}
             </AppText>
-            <AppText variant="small" tone="textHint">
-              {data.map.objective}
-            </AppText>
-            {data.map.criteria?.length ? (
-              <View style={{ gap: 6, marginTop: 4 }}>
-                {data.map.criteria.slice(0, 4).map((c, i) => (
-                  <View key={i} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                    <IconCircle icon="checkmark" tone="accentSoft" color="accent" size={18} />
-                    <AppText variant="caption" tone="textHint" style={{ flex: 1 }}>
-                      {c}
-                    </AppText>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
+          ) : null}
+        </View>
+
+        <MonoText size={9} tone="textMuted">
+          {t('mobile.roadmap.cyclesDone', {
+            done: step.completedCycles,
+            total: step.totalCycles,
+          })}
+        </MonoText>
       </View>
-    </Screen>
+
+      {/* نوار چرخه‌ها: هر نقطه یک هفته */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {step.cycles.map((cycle) => {
+          const cycleDone = cycle.status === 'completed';
+          return (
+            <View
+              key={cycle.ordinal}
+              style={{
+                flex: 1,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: cycleDone
+                  ? colors.success
+                  : cycle.isCurrent
+                    ? colors.accent
+                    : colors.border,
+              }}
+            />
+          );
+        })}
+      </View>
+
+      {step.isCurrent ? (
+        <View style={{ gap: 6 }}>
+          {step.cycles.map((cycle) => (
+            <View
+              key={`c-${cycle.ordinal}`}
+              style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}
+            >
+              <Ionicons
+                name={
+                  cycle.status === 'completed'
+                    ? 'checkmark-circle'
+                    : cycle.isCurrent
+                      ? 'play-circle'
+                      : 'ellipse-outline'
+                }
+                size={14}
+                color={
+                  cycle.status === 'completed'
+                    ? colors.success
+                    : cycle.isCurrent
+                      ? colors.accent
+                      : colors.textMuted
+                }
+                style={{ marginTop: 1 }}
+              />
+              <View style={{ flex: 1, gap: 1 }}>
+                <AppText variant="tiny" weight={cycle.isCurrent ? '700' : '400'} numberOfLines={1}>
+                  {cycle.title}
+                </AppText>
+                {cycle.focus ? (
+                  <AppText variant="tiny" tone="textMuted" numberOfLines={2}>
+                    {cycle.focus}
+                  </AppText>
+                ) : null}
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }

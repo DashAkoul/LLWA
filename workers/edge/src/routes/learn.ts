@@ -63,6 +63,7 @@ import {
   buildProgressDashboard,
   toCycleDto,
   toLessonDto,
+  type PlanNodeRow,
   type UserRow,
 } from '../services/repository';
 import { SupabaseClient } from '../services/supabase';
@@ -72,13 +73,21 @@ import { hasMediaStorage } from '../services/media';
 import { toUserProfile } from '../services/repository';
 import { isFlagEnabled } from '../services/prompt-registry';
 import {
+  advanceAfterStepComplete,
+  buildOutline,
+  buildRoadmapDto,
   buildSkeleton,
   decideCycleClosure,
   ensureActiveStep,
   ensureCycleNode,
   ensurePlan,
+  lockRoadmapAfterFirstCycle,
+  parseOutline,
   parseSkeleton,
   type CycleSkeleton,
+  type OutlineCycle,
+  type OutlineStep,
+  type RoadmapOutline,
 } from '../services/plan-graph';
 import { assembleLessonFromLibrary } from '../services/lesson-assembly';
 
@@ -209,6 +218,7 @@ export async function handleHome(
       return jsonSuccess(
         {
           user: profile,
+          roadmap: await roadmapSnapshot(r, user, env).catch(() => null),
           cycle: toCycleDto(created, genLessons),
           lesson: null,
           generating: true,
@@ -246,6 +256,7 @@ export async function handleHome(
         return jsonSuccess(
           {
             user: profile,
+            roadmap: await roadmapSnapshot(r, user, env).catch(() => null),
             cycle: toCycleDto(latest, latestLessons),
             lesson: null,
             generating: false,
@@ -261,6 +272,7 @@ export async function handleHome(
     return jsonSuccess(
       {
         user: profile,
+        roadmap: await roadmapSnapshot(r, user, env).catch(() => null),
         cycle: generatingCycle
           ? toCycleDto(generatingCycle, genLessons)
           : null,
@@ -298,22 +310,54 @@ export async function handleHome(
   /**
    * ── قاعدهٔ «یک درس در روز» ────────────────────────────────────────
    *
-   * ⚠️ ملاک، **تکمیل درس قبلی** است؛ اما درس بعدی فقط در نیمه‌شبِ
-   * **منطقهٔ زمانی خود کاربر** باز می‌شود (نه بلافاصله و نه به وقت سرور).
-   * اگر کاربر درس را چند روز طول داده باشد، باز هم همان لحظهٔ تکمیل مبنا
-   * است و نیمه‌شب بعدی باز می‌شود.
+   * ⚠️ ملاک، **تکمیل درس قبلی** است؛ اما درس بعدی فقط از **ساعت ۵ صبحِ
+   * روز بعد به وقت محلی خود کاربر** باز می‌شود (نه بلافاصله، نه نیمه‌شب و
+   * نه به وقت سرور). اگر کاربر درس را چند روز طول داده باشد، باز هم همان
+   * لحظهٔ تکمیل مبنا است و ۵ صبح بعدی باز می‌شود.
    */
   const tz = ((user as { timezone?: string | null }).timezone ?? 'UTC') || 'UTC';
   const nextIncomplete = lessons.find((l) => !l.is_completed);
+
+  /**
+   * نقشهٔ ثابت + نمای مسیر — **قبل** از شاخهٔ «درس فردا باز نشده».
+   *
+   * ⚠️ چرا اینجا: تب «مسیر» باید حتی وقتی درس امروز قفل است، جای کاربر را
+   * نشان بدهد. اگر این محاسبه بعد از شاخهٔ قفل می‌آمد، آن صفحه خالی می‌شد.
+   */
+  const map = await ensureLearningMap(r, user, env);
+  const stage = currentStage(map);
+  const roadmapRow = await ensureRoadmap(r, user.id, map).catch(() => null);
+  const planNodes = roadmapRow
+    ? await r.getPlanNodes(roadmapRow.id).catch(() => [])
+    : [];
+  const roadmapDto = roadmapRow
+    ? buildRoadmapDto({
+        roadmap: roadmapRow,
+        nodes: planNodes,
+        dayNumber: nextIncomplete?.day_number ?? null,
+        currentCycleNumber: activeCycle.cycle_number,
+      })
+    : null;
   if (nextIncomplete && nextIncomplete.day_number > 1) {
     const prev = lessons.find((l) => l.day_number === nextIncomplete.day_number - 1);
     const completedAt = prev?.completed_at;
     if (prev?.is_completed && completedAt) {
-      const unlockAt = nextLocalMidnightMs(completedAt, tz);
+      const unlockAt = nextLocalUnlockMs(completedAt, tz);
       if (Date.now() < unlockAt) {
         return jsonSuccess(
           {
             user: profile,
+            map: {
+              version: map.version,
+              outcome: map.outcome,
+              currentStage: stage.titleUi,
+              objective: stage.objectiveUi,
+              stageIndex: stage.order,
+              totalStages: map.stages.length,
+              criteria: stage.criteria,
+              calibrated: Boolean(map.calibration),
+            },
+            roadmap: roadmapDto,
             cycle: cycleDto,
             lesson: null,
             generating: false,
@@ -376,10 +420,6 @@ export async function handleHome(
   const partsDone =
     current && currentReady ? await r.getLessonParts(user.id, current.id) : 0;
 
-  // ── نقشهٔ ثابت ────────────────────────────────────────────────────
-  const map = await ensureLearningMap(r, user, env);
-  const stage = currentStage(map);
-
   return jsonSuccess(
     {
       user: profile,
@@ -393,6 +433,7 @@ export async function handleHome(
         criteria: stage.criteria,
         calibrated: Boolean(map.calibration),
       },
+      roadmap: roadmapDto,
       cycle: cycleDto,
       lesson: currentReady ? toLessonDto(current!) : null,
       partsDone,
@@ -842,7 +883,21 @@ export async function handleCompleteLesson(
         const objEval = evaluateObjectives(map, map.skillMastery ?? {});
         map = { ...map, objectiveStatus: objEval.status };
 
-        let evaluated = evaluateStage(map, { accuracyPct, masteredTerms, weakTerms });
+        /**
+         * ⚠️ C7: عملکرد زبان‌آموز **هرگز** ایستگاه را جابه‌جا نمی‌کند.
+         *
+         * پیش از این `evaluateStage` با دقت و تعداد واژه، ایستگاه را
+         * «MASTERED» می‌کرد و به ایستگاه بعد می‌رفت. با نقشهٔ پنج‌سطحی این
+         * دو منبع حقیقت با هم می‌جنگیدند: `plan_nodes` می‌گفت گام ۲ از
+         * ایستگاه ۱ در جریان است، ولی `map.currentStageId` ایستگاه ۳ را
+         * نشان می‌داد. حالا فقط `plan_nodes` ایستگاه/گام را جلو می‌برد
+         * (با عبور از معیار گام) و اینجا فقط شواهد برای ممیزی ثبت می‌شود.
+         */
+        let evaluated: { map: LearningMap; advanced: boolean; reason: string } = {
+          map,
+          advanced: false,
+          reason: `دقت ${accuracyPct}٪ — جابه‌جایی ایستگاه فقط با عبور از معیار گام انجام می‌شود`,
+        };
         if (objEval.failedAny && evaluated.advanced) {
           evaluated = {
             advanced: false,
@@ -881,7 +936,7 @@ export async function handleCompleteLesson(
   }
 
   // ── 5.5 فاز ۳: بستن چرخه فقط با روز ۶ و ۷ (C9) ───────────────────
-  // فقط وقتی فلگ روشن و چرخه وصل به گره است اثری دارد.
+  // اگر چرخه به گرهٔ برنامه وصل باشد اثر دارد؛ چرخهٔ قدیمی بی‌صدا رد می‌شود.
   let curriculumBlocked: string | null = null;
   if (allDone) {
     try {
@@ -2178,6 +2233,98 @@ async function checkTokenBudget(
  * فقط از نسخهٔ `published` کتابخانه مونتاژ میشود. اگر محتوای کافی نباشد،
  * چرخه FAILED میشود و هیچ درس ناقصی منتشر نمیشود.
  */
+/**
+ * گرهٔ برنامه‌ای که این چرخه در آن اجرا می‌شود + طرح متنی همان گام/چرخه.
+ *
+ * ⚠️ چرا لازم است: پیش از این چرخه‌های مسیر AI هیچ اتصالی به `plan_nodes`
+ * نداشتند؛ یعنی «این چرخه بخشی از کدام گام است و چه شرطی باید برآورده شود؟»
+ * پاسخ نداشت و نقشه فقط تزئینی بود.
+ */
+interface CyclePlanInfo {
+  roadmapId: string;
+  step: PlanNodeRow;
+  node: PlanNodeRow;
+  stepPlan: OutlineStep | null;
+  cyclePlan: OutlineCycle | null;
+}
+
+async function resolveCyclePlan(
+  r: ContentRepository,
+  userId: string,
+  cycleId: string,
+  cycleNumber: number,
+  map: LearningMap
+): Promise<CyclePlanInfo | null> {
+  const roadmap = await ensureRoadmap(r, userId, map);
+  if (!roadmap) return null;
+
+  const outline = parseOutline(roadmap.endpoint);
+
+  /** طرح متنی گام/چرخه از روی گره‌ها — مشترک بین مسیر عادی و میان‌بر */
+  const describe = async (step: PlanNodeRow, node: PlanNodeRow) => {
+    const station = step.parent_id ? await r.getPlanNode(step.parent_id) : null;
+    const stationPlan = station
+      ? outline?.stations.find((s) => s.ordinal === station.ordinal)
+      : undefined;
+    const stepPlan = stationPlan?.steps.find((s) => s.ordinal === step.ordinal) ?? null;
+    const cyclePlan = stepPlan?.cycles.find((c) => c.ordinal === node.ordinal) ?? null;
+    return { stepPlan, cyclePlan };
+  };
+
+  /**
+   * ⚠️ میان‌بر تکرار (retry): اگر این چرخه از قبل به گرهی وصل است، همان
+   * گره مرجع می‌ماند. بدون این، تولید مجدد یک چرخهٔ ناموفق آن را به گرهٔ
+   * **بعدی** وصل می‌کرد و یک چرخهٔ برنامه بی‌صاحب می‌ماند.
+   */
+  const existingCycle = await r.getCycleById(cycleId).catch(() => null);
+  if (existingCycle?.plan_node_id) {
+    const linkedNode = await r.getPlanNode(existingCycle.plan_node_id);
+    const linkedStep = linkedNode?.parent_id ? await r.getPlanNode(linkedNode.parent_id) : null;
+    if (linkedNode && linkedStep) {
+      const { stepPlan, cyclePlan } = await describe(linkedStep, linkedNode);
+      return {
+        roadmapId: roadmap.id,
+        step: linkedStep,
+        node: linkedNode,
+        stepPlan,
+        cyclePlan,
+      };
+    }
+  }
+
+  const step = await ensureActiveStep(r, roadmap.id);
+  if (!step) return null;
+
+  const consecutive = await r.countConsecutiveRemediations(userId, cycleNumber);
+  const requestedKind = consecutive > 0 ? 'remediation' : 'base';
+  const node = await ensureCycleNode(r, step, { kind: requestedKind, outline });
+
+  /**
+   * ⚠️ نوع واقعی از **گره** خوانده می‌شود، نه از درخواست: اگر گره از قبل
+   * `remediation` باشد (بستن چرخهٔ قبل آن را ساخته)، همان ترمیمی است.
+   */
+  const kind: 'base' | 'remediation' = node.status === 'remediation' ? 'remediation' : 'base';
+
+  // اتصال چرخه به گره — ایندکس یکتای ۰۰۲۳ آخرین خط دفاع است.
+  const linked = await r.getCycleByPlanNode(node.id);
+  if (!linked) {
+    await r.linkCycleToNode({
+      cycleId,
+      nodeId: node.id,
+      kind,
+      skeleton: {},
+    }).catch((err) => {
+      console.warn(
+        `[curriculum] cycle link skipped: ${err instanceof Error ? err.message : String(err)}`
+      );
+    });
+  }
+
+  const { stepPlan, cyclePlan } = await describe(step, node);
+
+  return { roadmapId: roadmap.id, step, node, stepPlan, cyclePlan };
+}
+
 async function runCurriculumCycleGeneration(
   env: RequestContext['env'],
   r: ContentRepository,
@@ -2356,8 +2503,9 @@ async function runCurriculumClosure(
   cycleId: string,
   lessons: Awaited<ReturnType<ContentRepository['getLessonsForCycle']>>
 ): Promise<{ closed: boolean; nextAction?: string; reason?: string }> {
-  if (!(await isFlagEnabled(env, CURRICULUM_FLAG))) return { closed: false };
-
+  // ⚠️ این تابع دیگر به فلگ وابسته نیست: «بستن چرخه» بخشی از خودِ چرخه است،
+  // نه یک قابلیت آزمایشی. اگر چرخه به گرهٔ برنامه وصل نباشد (چرخهٔ قدیمی)
+  // بی‌صدا رد می‌شود و مسیر قبلی دست‌نخورده می‌ماند.
   const cycle = await r.getCycleById(cycleId);
   if (!cycle?.plan_node_id) return { closed: false };
   const node = await r.getPlanNode(cycle.plan_node_id);
@@ -2375,10 +2523,22 @@ async function runCurriculumClosure(
   const threshold = criteria?.kind === 'items' ? criteria.masteryThreshold * 100 : 75;
   const cyclePassed = answers.length >= MIN_EVIDENCE_ANSWERS && accuracyPct >= threshold;
 
-  const roadmap = await r.getCurrentRoadmap(userId);
-  const cyclesInStep = (await r.getPlanNodes(node.roadmap_id, 'cycle')).filter(
+  /**
+   * ⚠️ برآورد باید **همین گام** باشد، نه کل مسیر.
+   *
+   * پیش از این `roadmap.estimate.cyclesMin` (که اکنون تعداد چرخهٔ کل مسیر
+   * است) به `estimateCyclesMin` داده می‌شد؛ نتیجه: آستانهٔ هشدار به‌جای
+   * «۲ برابر چرخه‌های این گام» می‌شد «۲ برابر کل مسیر» و هرگز هشدار
+   * نمی‌داد. برآورد گام = تعداد گره‌های چرخهٔ غیرترمیمی همان گام.
+   */
+  const stepCycleNodes = (await r.getPlanNodes(node.roadmap_id, 'cycle')).filter(
     (n) => n.parent_id === node.parent_id
-  ).length;
+  );
+  const cyclesInStep = stepCycleNodes.length;
+  const plannedCycles = Math.max(
+    1,
+    stepCycleNodes.filter((n) => n.status !== 'remediation').length
+  );
   const stepComplete =
     criteria?.kind === 'metrics'
       ? accuracyPct >= criteria.minAccuracy
@@ -2390,7 +2550,7 @@ async function runCurriculumClosure(
     stepComplete,
     consecutiveRemediations: await r.countConsecutiveRemediations(userId, cycle.cycle_number),
     cyclesUsed: cyclesInStep,
-    estimateCyclesMin: Number(roadmap?.estimate?.['cyclesMin'] ?? 1),
+    estimateCyclesMin: plannedCycles,
   });
 
   if (!decision.ok) {
@@ -2416,10 +2576,28 @@ async function runCurriculumClosure(
       }).catch(() => undefined);
     }
   } else if (decision.next === 'step_complete' && node.parent_id) {
-    await r.updatePlanNodeStatus(node.parent_id, 'completed');
+    // ⚠️ گام تمام شد ⇒ گام بعدی همان ایستگاه، وگرنه ایستگاه بعد.
+    // این تابع هدف را پایین نمی‌آورد؛ فقط ترتیب را جلو می‌برد (C7).
+    const step = await r.getPlanNode(node.parent_id);
+    if (step) {
+      await advanceAfterStepComplete(r, step).catch((err) => {
+        console.warn(
+          `[curriculum] advance failed: ${err instanceof Error ? err.message : String(err)}`
+        );
+      });
+    }
   }
 
   await r.updatePlanNodeStatus(node.id, 'completed');
+
+  /**
+   * ⚠️ C6: تا پایان چرخهٔ ۱ نقشه پیش‌نویس است، بعد قفل می‌شود.
+   * از این پس فقط amendment با دلیل می‌تواند مسیر را عوض کند.
+   */
+  if (cycle.cycle_number === 1) {
+    await lockRoadmapAfterFirstCycle(r, node.roadmap_id).catch(() => undefined);
+  }
+
   return { closed: true, nextAction: decision.next };
 }
 
@@ -2484,7 +2662,31 @@ export async function runCycleGeneration(
     return { ok: false, error: budget.reason };
   }
 
-  const generationInput = await buildGenerationInput(r, user, cycleNumber);
+  /**
+   * اتصال چرخه به گام/گرهٔ برنامه — **پیش از** تولید محتوا.
+   *
+   * ⚠️ این کار باید قبل از ساخت ورودی باشد تا محتوا برای شایستگی همان گام
+   * ساخته شود، نه برای یک ایستگاه کلی. شکست آن تولید را نمی‌شکند: چرخه
+   * بی‌اتصال هم قابل تولید است، فقط از نقشه جدا می‌ماند.
+   */
+  const mapForPlan = await ensureLearningMap(r, user, env);
+  const planInfo = await resolveCyclePlan(
+    r,
+    user.id,
+    generating.id,
+    cycleNumber,
+    mapForPlan
+  ).catch((err) => {
+    console.warn(
+      `[curriculum] plan resolution skipped: ${err instanceof Error ? err.message : String(err)}`
+    );
+    return null;
+  });
+
+  const generationInput = await buildGenerationInput(r, user, cycleNumber, {
+    map: mapForPlan,
+    stepPlan: planInfo?.stepPlan ?? null,
+  });
   srLog('after buildGenerationInput');
   if (!generationInput) {
     await markCycleFailed(r, generating.id, 'could not build generation input');
@@ -2510,7 +2712,24 @@ export async function runCycleGeneration(
     });
   }
 
-  if (mod.ok) return { ok: true };
+  if (mod.ok) {
+    /**
+     * عنوان چرخه از طرح مسیر — «در این ۷ روز چه چیزی؟»
+     * ⚠️ فقط اگر مدل عنوان خنثی ساخته باشد (همان «Curriculum cycle N»)
+     * بازنویسی می‌شود؛ عنوان معنادار مدل دست‌نخورده می‌ماند.
+     */
+    const cyclePlan = planInfo?.cyclePlan;
+    if (cyclePlan) {
+      await r
+        .setCycleTitle(generating.id, {
+          title: cyclePlan.title,
+          titleFa: cyclePlan.titleUi,
+          focusSummary: cyclePlan.focusUi,
+        })
+        .catch(() => undefined);
+    }
+    return { ok: true };
+  }
 
   await markCycleFailed(r, generating.id, mod.error ?? 'modular generation failed');
   return { ok: false, error: mod.error ?? 'modular generation failed' };
@@ -2576,7 +2795,8 @@ async function recordAttempts(
 async function buildGenerationInput(
   r: ContentRepository,
   user: UserRow,
-  cycleNumber: number
+  cycleNumber: number,
+  plan?: { map: LearningMap; stepPlan: OutlineStep | null }
 ): Promise<CycleGenerationInput | null> {
   const previous = await r.getActiveCycle(user.id);
   const previousLessons = previous ? await r.getLessonsForCycle(previous.id) : [];
@@ -2601,7 +2821,7 @@ async function buildGenerationInput(
   const prefs = await r.getUserPrefs(user.id);
 
   // مرحلهٔ جاری نقشه — مرجع تولید محتوا
-  const mapForGeneration = currentStage(await ensureLearningMap(r, user));
+  const mapForGeneration = currentStage(plan ? plan.map : await ensureLearningMap(r, user));
 
   const delta = buildSkillDelta({
     events: telemetry.map((t) => ({
@@ -2630,6 +2850,20 @@ async function buildGenerationInput(
       targetLanguage: (user.target_language ?? 'en') as never,
       dailyMinutes: prefs.dailyMinutes,
       stage: (() => {
+        /**
+         * ⚠️ اگر گامِ برنامه معلوم باشد، **گام** مرجع تولید است نه ایستگاه.
+         * ایستگاه یک توانایی بزرگ است؛ محتوای ۷ روز باید برای شایستگی همان
+         * گام ساخته شود، وگرنه هر چرخه یک «مرور کلی» از کل ایستگاه می‌شود.
+         */
+        if (plan?.stepPlan) {
+          return {
+            id: plan.stepPlan.key,
+            title: plan.stepPlan.titleUi,
+            objective: plan.stepPlan.competencyUi,
+            skills: mapForGeneration.skills,
+            minAccuracy: plan.stepPlan.criteria.minAccuracy,
+          };
+        }
         const mapStage = mapForGeneration;
         return mapStage
           ? {
@@ -2973,8 +3207,17 @@ function tzOffsetMs(timeZone: string, at: Date): number {
   }
 }
 
-/** نیمه‌شبِ محلیِ روز بعد از `iso` — به وقت UTC */
-function nextLocalMidnightMs(iso: string, timeZone: string): number {
+/**
+ * لحظهٔ باز شدن درس بعدی — **ساعت ۵ صبح به وقت محلی کاربر**.
+ *
+ * ⚠️ چرا ۵ صبح و نه نیمه‌شب: قاعدهٔ محصول این است که درس فردا از ساعت ۵
+ * صبحِ همان روز در دسترس باشد. نیمه‌شب، کاربرِ شب‌زنده را یک روز عقب
+ * می‌انداخت و کسی که ۲۳:۵۹ درس را تمام می‌کرد، یک دقیقه بعد درس بعدی را
+ * می‌دید — که «یک درس در روز» را بی‌معنا می‌کرد.
+ */
+const LESSON_UNLOCK_HOUR = 5;
+
+function nextLocalUnlockMs(iso: string, timeZone: string): number {
   const base = new Date(iso);
   if (Number.isNaN(base.getTime())) return Date.now();
 
@@ -2988,12 +3231,21 @@ function nextLocalMidnightMs(iso: string, timeZone: string): number {
     fmt.formatToParts(base).map((x) => [x.type, x.value])
   ) as Record<string, string>;
 
-  // نیمه‌شب روز بعد به وقت محلی
-  let guess = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + 1);
-  // دو بار تنظیم تا DST هم درست بماند
-  guess -= tzOffsetMs(timeZone, new Date(guess));
-  guess -= tzOffsetMs(timeZone, new Date(guess)) - tzOffsetMs(timeZone, new Date(guess + 3_600_000));
-  return guess;
+  const dayStart = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+
+  /** تبدیل «روز محلی + ساعت محلی» به timestamp واقعی */
+  const atLocal = (dayOffset: number, hour: number): number => {
+    let guess = dayStart + dayOffset * 86_400_000 + hour * 3_600_000;
+    // دو بار تنظیم تا DST هم درست بماند
+    guess -= tzOffsetMs(timeZone, new Date(guess));
+    guess -= tzOffsetMs(timeZone, new Date(guess)) - tzOffsetMs(timeZone, new Date(guess + 3_600_000));
+    return guess;
+  };
+
+  // اگر قبل از ۵ صبح محلی است، همان ۵ صبح امروز؛ وگرنه ۵ صبح فردا
+  const today = atLocal(0, LESSON_UNLOCK_HOUR);
+  if (base.getTime() < today) return today;
+  return atLocal(1, LESSON_UNLOCK_HOUR);
 }
 
 /** تاریخ محلی کاربر به شکل YYYY-MM-DD */
@@ -3178,7 +3430,7 @@ async function ensureLearningMap(
     targetLanguage: user.target_language ?? 'en',
     uiLanguage: user.ui_language ?? 'fa',
   });
-  const curriculumMode = env ? await isFlagEnabled(env, CURRICULUM_FLAG) : false;
+
 
   /**
    * فراخوانی #۲ — «هدف → گام‌ها».
@@ -3191,7 +3443,7 @@ async function ensureLearningMap(
    * هزینهٔ آن یک‌بار است — نه در هر ورود.
    */
   // ⚠️ وقتی مسیر برنامه فعال است، نقشه نباید توسط مدل تغییر کند (S0).
-  if (env && !curriculumMode) {
+  if (env) {
     try {
       const engine = await textEngine(env, r);
       if (engine) {
@@ -3207,7 +3459,7 @@ async function ensureLearningMap(
         });
 
         if (plan.stages && plan.stages.length >= 2) {
-          map = applyStagesToMap(map, plan.stages, 'ai:goal-to-steps');
+          map = applyStagesToMap(map, plan.stages, 'ai:goal-to-stations');
           if (plan.outcomeUi) map.outcome = plan.outcomeUi;
           if (plan.estimatedWeeks) {
             map.estimatedWeeks = plan.estimatedWeeks;
@@ -3238,14 +3490,57 @@ async function ensureLearningMap(
 
   await r.saveLearningMap(user.id, map);
 
-  if (curriculumMode) {
+  if (env) {
     // S0 — ایجاد roadmaps/plan_nodes اتفاقاً یکبار است (ایندکس یکتا).
-    await ensurePlan(r, user.id, map).catch((err) => {
-      console.warn(`[curriculum] ensurePlan skipped: ${err instanceof Error ? err.message : String(err)}`);
-    });
+  await ensurePlan(r, user.id, map, { dailyMinutes: user.daily_minutes ?? 15 }).catch((err) => {
+    console.warn(`[curriculum] ensurePlan skipped: ${err instanceof Error ? err.message : String(err)}`);
+  });
   }
 
   return map;
+}
+
+/**
+ * نقشهٔ اجرایی کاربر را برمی‌گرداند؛ اگر نبود می‌سازد.
+ *
+ * ⚠️ چرا جدا از `ensureLearningMap`: در مسیر داغ (`home`) نباید هر بار
+ * `ensurePlan` اجرا شود — یک کوئری خواندن در ۹۹٪ موارد کافی است.
+ */
+async function ensureRoadmap(
+  r: ContentRepository,
+  userId: string,
+  map: LearningMap
+): Promise<Awaited<ReturnType<ContentRepository['getCurrentRoadmap']>>> {
+  const existing = await r.getCurrentRoadmap(userId);
+  if (existing && parseOutline(existing.endpoint)) return existing;
+  await ensurePlan(r, userId, map).catch(() => undefined);
+  return r.getCurrentRoadmap(userId);
+}
+
+/**
+ * عکس فوری نمای مسیر — برای شاخه‌هایی از `home` که زودتر برمی‌گردند
+ * (چرخهٔ در حال تولید، چرخهٔ تمام‌شده). تب «مسیر» باید در این حالت‌ها هم
+ * جای کاربر را نشان بدهد، نه پیام «مسیرت در حال ساخت است».
+ */
+async function roadmapSnapshot(
+  r: ContentRepository,
+  user: {
+    id: string;
+    learning_goal: string | null;
+    target_language: string | null;
+    ui_language: string | null;
+    skill_level?: string | null;
+    daily_minutes?: number | null;
+  },
+  env: RequestContext['env'],
+  dayNumber: number | null = null
+) {
+  const map = await ensureLearningMap(r, user, env).catch(() => null);
+  if (!map) return null;
+  const row = await ensureRoadmap(r, user.id, map).catch(() => null);
+  if (!row) return null;
+  const nodes = await r.getPlanNodes(row.id).catch(() => []);
+  return buildRoadmapDto({ roadmap: row, nodes, dayNumber });
 }
 
 async function alignTermCards(
@@ -3950,6 +4245,31 @@ export async function handleOnboarding(
     ageGroup: parsed.data.ageGroup ?? null,
   });
 
+  /**
+   * ⚠️ نقشهٔ کلان **هنگام ثبت‌نام** ساخته می‌شود (منطق کار اپ، بند ۱):
+   * نقشه + همهٔ ایستگاه‌ها + گام‌های ایستگاه ۱ + چرخه‌های گام ۱.
+   *
+   * بدون این، تا وقتی اولین چرخه تولید نشود `roadmap` خالی بود و تب «مسیر»
+   * در همان لحظهٔ حساس ثبت‌نام «مسیرت در حال ساخت است» نشان می‌داد.
+   * شکست آن مانع ثبت‌نام نمی‌شود — مسیر بعداً هم ساخته می‌شود.
+   */
+  await ensureLearningMap(
+    r,
+    {
+      id: user.id,
+      learning_goal: parsed.data.learningGoal,
+      target_language: parsed.data.targetLanguage,
+      ui_language: parsed.data.uiLanguage,
+      skill_level: parsed.data.skillLevel,
+      daily_minutes: parsed.data.dailyMinutes ?? null,
+    },
+    env
+  ).catch((err) => {
+    console.warn(
+      `[curriculum] onboarding map skipped: ${err instanceof Error ? err.message : String(err)}`
+    );
+  });
+
   // اولین چرخه را همین حالا بساز
   const existing = await r.getLatestCycle(user.id);
   if (!existing) {
@@ -4046,15 +4366,45 @@ export async function handleUpdateProfile(
     try {
       const existingMap = await r.getLearningMap(user.id);
       if (existingMap) {
-        await r.saveLearningMap(
-          user.id,
-          reviseLearningMap(existingMap, {
-            goal: d.learningGoal ?? 'DAILY',
-            targetLanguage: String(updated.target_language ?? user.target_language),
-            uiLanguage: String(updated.ui_language ?? user.ui_language ?? 'fa'),
-            reason: 'کاربر هدف یادگیری را تغییر داد',
-          })
-        );
+        const revised = reviseLearningMap(existingMap, {
+          goal: d.learningGoal ?? 'DAILY',
+          targetLanguage: String(updated.target_language ?? user.target_language),
+          uiLanguage: String(updated.ui_language ?? user.ui_language ?? 'fa'),
+          reason: 'کاربر هدف یادگیری را تغییر داد',
+        });
+        await r.saveLearningMap(user.id, revised);
+
+        /**
+         * ⚠️ نقشهٔ اجرایی هم باید بازسازی شود، وگرنه ایستگاه‌های هدف قدیمی
+         * سر جایشان می‌مانند (مرحلهٔ پایانی برای هدف قبلی بود).
+         *
+         * ترتیب: ثبت amendment → supersede نقشهٔ قدیمی → ساخت نسخهٔ جدید.
+         * `unique(user_id, version)` ایجاب می‌کند نسخه یکی بالا برود و
+         * ایندکس «تنها نقشهٔ جاری» ایجاب می‌کند قدیمی دیگر جاری نباشد.
+         */
+        const oldRoadmap = await r.getCurrentRoadmap(user.id);
+        if (oldRoadmap) {
+          await r
+            .insertAmendment({
+              roadmapId: oldRoadmap.id,
+              type: 'goal_change',
+              reason: `goal: ${existingMap.goal ?? '—'} → ${d.learningGoal ?? 'DAILY'}`,
+              before: { goal: existingMap.goal ?? null },
+              after: { goal: d.learningGoal ?? 'DAILY' },
+              actor: user.id,
+            })
+            .catch(() => undefined);
+          await r.updateRoadmapStatus(oldRoadmap.id, 'superseded').catch(() => undefined);
+        }
+
+        await ensurePlan(r, user.id, revised, {
+          dailyMinutes: effective.dailyMinutes ?? 15,
+          version: (oldRoadmap?.version ?? 0) + 1,
+        }).catch((err) => {
+          console.warn(
+            `[curriculum] goal-change replan skipped: ${err instanceof Error ? err.message : String(err)}`
+          );
+        });
       }
     } catch {
       /* بازنگری نقشه best-effort است */

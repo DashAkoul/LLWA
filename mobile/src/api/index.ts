@@ -39,9 +39,81 @@ export interface CoinDiscount {
   rate?: number;
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// نقشهٔ مسیر — پنج سطح: نقشه → ایستگاه → گام → چرخه → درس
+// ─────────────────────────────────────────────────────────────────────
+
+export type PlanNodeStatus =
+  | 'planned'
+  | 'active'
+  | 'completed'
+  | 'remediation'
+  | 'skipped';
+
+export interface RoadmapCycle {
+  ordinal: number;
+  title: string;
+  focus: string;
+  status: PlanNodeStatus;
+  isCurrent: boolean;
+}
+
+export interface RoadmapStep {
+  id: string | null;
+  ordinal: number;
+  title: string;
+  competency: string;
+  status: PlanNodeStatus;
+  totalCycles: number;
+  completedCycles: number;
+  isCurrent: boolean;
+  cycles: RoadmapCycle[];
+}
+
+export interface RoadmapStation {
+  id: string | null;
+  ordinal: number;
+  title: string;
+  canDo: string;
+  status: PlanNodeStatus;
+  totalSteps: number;
+  completedSteps: number;
+  isCurrent: boolean;
+  steps: RoadmapStep[];
+}
+
+export interface RoadmapPosition {
+  stationOrdinal: number;
+  stationTitle: string;
+  stepOrdinal: number;
+  stepTitle: string;
+  competency: string;
+  cycleOrdinal: number;
+  cycleTitle: string;
+  cycleFocus: string;
+  dayNumber: number | null;
+}
+
+export interface RoadmapDto {
+  status: 'draft' | 'locked' | 'superseded';
+  locked: boolean;
+  outcome: string;
+  canDo: string[];
+  itemSet: string[];
+  taskBattery: { type: string; rubricId: string; passScore: number }[];
+  estimate: { cyclesMin: number; cyclesMax: number; assumptions: string[] };
+  progressPct: number;
+  totalCycles: number;
+  completedCycles: number;
+  stations: RoadmapStation[];
+  current: RoadmapPosition | null;
+}
+
 export interface HomeResponse {
   user: UserProfile;
   map?: HomeMap;
+  /** نقشهٔ اجرایی پنج‌سطحی — ممکن است برای کاربران قدیمی خالی باشد */
+  roadmap?: RoadmapDto | null;
   cycle: Cycle | null;
   lesson: Lesson | null;
   partsDone: number;

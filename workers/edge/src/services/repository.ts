@@ -737,6 +737,24 @@ export class ContentRepository {
   }
 
   /**
+   * عنوان چرخه از طرح مسیر — «چه چیزی در این ۷ روز؟»
+   *
+   * ⚠️ بدون این، اپ به کاربر عنوان خنثیِ «Curriculum cycle 4» نشان می‌داد،
+   * در حالی که چرخه بخشی از یک گامِ نام‌دار است.
+   */
+  async setCycleTitle(
+    cycleId: string,
+    input: { title: string; titleFa: string; focusSummary?: string | null }
+  ): Promise<void> {
+    const patch: Record<string, unknown> = {
+      title: input.title,
+      title_fa: input.titleFa,
+    };
+    if (input.focusSummary != null) patch['focus_summary'] = input.focusSummary;
+    await this.db.update('cycles', { id: cycleId }, patch);
+  }
+
+  /**
    * فعال‌سازی «ترمیمی» چرخه‌ای که محتوای روز ۱ را دارد ولی در وضعیت
    * GENERATING گیر کرده.
    *
@@ -2516,15 +2534,57 @@ export class ContentRepository {
     userId: string;
     endpoint: Record<string, unknown>;
     estimate: Record<string, unknown>;
+    /** نسخهٔ نقشه — با تغییر هدف باید یکی بالا برود (unique(user_id, version)) */
+    version?: number;
   }): Promise<RoadmapRow> {
     const created = await this.db.insert<RoadmapRow>('roadmaps', {
       user_id: input.userId,
       endpoint: input.endpoint,
       estimate: input.estimate,
       status: 'draft',
-      version: 1,
+      version: Math.max(1, input.version ?? 1),
     });
     return created as RoadmapRow;
+  }
+
+  /** نقشه با شناسه — برای توابعی که فقط `roadmapId` دارند (بدون userId). */
+  async getCurrentRoadmapById(roadmapId: string): Promise<RoadmapRow | null> {
+    const rows = await this.db.select<RoadmapRow>('roadmaps', {
+      id: `eq.${roadmapId}`,
+      limit: '1',
+      select: '*',
+    });
+    return (asRows(rows) as RoadmapRow[])[0] ?? null;
+  }
+
+  /**
+   * به‌روزرسانی `endpoint`/`estimate` نقشه — برای ارتقای نقشه‌های قدیمی که
+   * هنوز `outline` (گام/چرخه) ندارند. فقط روی نقشهٔ `draft` معنا دارد؛
+   * نقشهٔ قفل‌شده فقط با amendment عوض می‌شود (C6).
+   */
+  async updateRoadmapEndpoint(
+    roadmapId: string,
+    endpoint: Record<string, unknown>,
+    estimate?: Record<string, unknown>
+  ): Promise<void> {
+    const patch: Record<string, unknown> = { endpoint };
+    if (estimate) patch['estimate'] = estimate;
+    await this.db.update('roadmaps', { id: `eq.${roadmapId}` }, patch);
+  }
+
+  /**
+   * تغییر وضعیت نقشه. قید `roadmaps_locked_has_timestamp` در ۰۰۱۹ ایجاب
+   * می‌کند `locked_at` **هم‌زمان** با `status='locked'` ست شود، وگرنه
+   * نوشتن رد می‌شود — و برعکس، نقشهٔ `superseded`/`draft` نباید
+   * `locked_at` داشته باشد (قید دوطرفه است: `(status='locked') = (locked_at is not null)`).
+   */
+  async updateRoadmapStatus(
+    roadmapId: string,
+    status: RoadmapRow['status']
+  ): Promise<void> {
+    const patch: Record<string, unknown> = { status };
+    patch['locked_at'] = status === 'locked' ? new Date().toISOString() : null;
+    await this.db.update('roadmaps', { id: `eq.${roadmapId}` }, patch);
   }
 
   async getPlanNodes(

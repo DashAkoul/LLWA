@@ -50,6 +50,18 @@ export default function ProfileScreen() {
     staleTime: 5 * 60_000,
   });
 
+  /**
+   * نقشهٔ مسیر — همان کلید کشِ تب «مسیر» و «خانه»؛ پس درخواست تکراری
+   * ساخته نمی‌شود و فقط از کش خوانده می‌شود.
+   */
+  const homeQuery = useQuery({
+    queryKey: ['home'],
+    queryFn: () => api.home(),
+    staleTime: 60_000,
+  });
+  const roadmap = homeQuery.data?.roadmap ?? null;
+  const position = roadmap?.current ?? null;
+
   // ⚠️ شکل پاسخ `{ dashboard }` است — نه `totals`/`words` (باگ: همیشه صفر).
   const dash = progressQuery.data?.dashboard;
   const minutes = dash?.totalMinutes ?? 0;
@@ -221,6 +233,96 @@ export default function ProfileScreen() {
             <ProfileStat value={user?.skillLevel ?? '—'} label={t('mobile.profile.level')} />
           </View>
         </View>
+
+        {/* ── نقشهٔ مسیر (خلاصه) ──────────────────────────────────── */}
+        {roadmap ? (
+          <Pressable
+            onPress={() => router.push('/(tabs)/roadmap')}
+            style={({ pressed }) => ({
+              borderRadius: 24,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+              padding: 18,
+              gap: 12,
+              opacity: pressed ? 0.85 : 1,
+            })}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="map-outline" size={15} color={colors.accent} />
+                <AppText variant="caption" weight="700" tone="accent">
+                  {t('mobile.roadmap.title')}
+                </AppText>
+              </View>
+              <Pill
+                label={roadmap.locked ? t('mobile.roadmap.locked') : t('mobile.roadmap.draft')}
+                tone={roadmap.locked ? 'successSoft' : 'warningSoft'}
+                color={roadmap.locked ? 'success' : 'warning'}
+              />
+            </View>
+
+            <AppText variant="body" weight="700" numberOfLines={2}>
+              {roadmap.outcome?.trim() || '—'}
+            </AppText>
+
+            {position ? (
+              <View style={{ gap: 3 }}>
+                <AppText variant="small" tone="textHint" numberOfLines={1}>
+                  {position.stationTitle}
+                </AppText>
+                <AppText variant="caption" tone="textMuted" numberOfLines={1}>
+                  {position.stepTitle}
+                </AppText>
+              </View>
+            ) : null}
+
+            <View style={{ gap: 6 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <MonoText size={10} tone="textHint">
+                  {t('mobile.roadmap.cyclesDone', {
+                    done: roadmap.completedCycles,
+                    total: roadmap.totalCycles,
+                  })}
+                </MonoText>
+                <MonoText size={10} tone="accent">
+                  {`${roadmap.progressPct}%`}
+                </MonoText>
+              </View>
+              <View
+                style={{
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: colors.bgSecondary,
+                  overflow: 'hidden',
+                }}
+              >
+                <View
+                  style={{
+                    width: `${Math.max(2, roadmap.progressPct)}%`,
+                    height: '100%',
+                    borderRadius: 3,
+                    backgroundColor: colors.accent,
+                  }}
+                />
+              </View>
+            </View>
+          </Pressable>
+        ) : null}
 
         {/* ── فروشگاه اشتراک ──────────────────────────────────────── */}
         <View style={{ gap: 14 }}>
