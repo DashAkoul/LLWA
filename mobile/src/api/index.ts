@@ -299,6 +299,16 @@ export const api = {
 
   // ── مسیر یادگیری ────────────────────────────────────────────────
   home: () => callApi<HomeResponse>('home'),
+  /** ویرایش نقشهٔ درسی (C6): draft مستقیم، locked با amendment */
+  editRoadmap: (body: {
+    op: 'set-start-station' | 'drop-station' | 'test-out' | 'reestimate' | 'prereq-insert';
+    stationId?: string;
+    nodeId?: string;
+    beforeStepId?: string;
+    cyclesMin?: number;
+    cyclesMax?: number;
+    reason?: string;
+  }) => callApi<{ roadmap: RoadmapDto | null }>('roadmap-edit', { method: 'POST', body }),
 
   progress: () => callApi<ProgressResponse>('progress'),
 

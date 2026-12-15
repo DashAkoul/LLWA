@@ -40,6 +40,7 @@ import {
 } from '@llwa/shared/curriculum';
 import { nextLocalUnlockMs } from '../services/lesson-unlock';
 import { nextLessonDays } from '../services/lesson-buffer';
+import { insertPrereqStep, reestimateRoadmap, setStartStation, testOutNode } from '../services/roadmap-edit';
 import { canAdvanceCycleState, nextCycleState } from '../services/cycle-state';
 import type { RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
@@ -4464,6 +4465,97 @@ export async function handleUpdateProfile(
   }
 
   return jsonSuccess({ updated: true, user: profile }, requestId, env);
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// POST /gate?action=roadmap-edit
+// ═════════════════════════════════════════════════════════════════════
+
+/**
+ * ویرایش نقشهٔ درسی (C6):
+ *  - draft: تغییر ایستگاه شروع، تنظیم برآورد، رد ایستگاه مسلط‌شده (مستقیم).
+ *  - locked: فقط test-out و prereq-insert با دلیل (amendment).
+ */
+export async function handleRoadmapEdit(
+  request: Request,
+  context: RequestContext
+): Promise<Response> {
+  const { env, requestId } = context;
+  const resolved = await requireUser(context);
+  if ('error' in resolved) {
+    return jsonError('NOT_FOUND', resolved.error, requestId, env, 404);
+  }
+  const { user, repo: r } = resolved;
+
+  const body = (await readJson(request)) as Record<string, unknown> | null;
+  if (!body || typeof body['op'] !== 'string') {
+    return jsonError('VALIDATION_ERROR', 'op is required', requestId, env, 400);
+  }
+  const op = body['op'] as string;
+  const reason = typeof body['reason'] === 'string' ? (body['reason'] as string).trim() : '';
+
+  const roadmap = await r.getCurrentRoadmap(user.id);
+  if (!roadmap) return jsonError('NOT_FOUND', 'no roadmap for this user', requestId, env, 404);
+
+  try {
+    if (op === 'set-start-station') {
+      const stationId = typeof body['stationId'] === 'string' ? (body['stationId'] as string) : '';
+      if (!stationId) {
+        return jsonError('VALIDATION_ERROR', 'stationId required', requestId, env, 400);
+      }
+      await setStartStation(r, { roadmapId: roadmap.id, stationId, actor: user.id });
+    } else if (op === 'drop-station' || op === 'test-out') {
+      const nodeId =
+        typeof body['stationId'] === 'string'
+          ? (body['stationId'] as string)
+          : typeof body['nodeId'] === 'string'
+            ? (body['nodeId'] as string)
+            : '';
+      if (!nodeId) {
+        return jsonError('VALIDATION_ERROR', 'nodeId or stationId required', requestId, env, 400);
+      }
+      await testOutNode(r, {
+        roadmapId: roadmap.id,
+        nodeId,
+        reason: reason || 'تسلط قبلی تأیید شد',
+        actor: user.id,
+      });
+    } else if (op === 'reestimate') {
+      await reestimateRoadmap(r, {
+        roadmapId: roadmap.id,
+        cyclesMin: Number(body['cyclesMin']),
+        cyclesMax: Number(body['cyclesMax']),
+        actor: user.id,
+      });
+    } else if (op === 'prereq-insert') {
+      const beforeStepId = typeof body['beforeStepId'] === 'string' ? (body['beforeStepId'] as string) : '';
+      if (!beforeStepId) {
+        return jsonError('VALIDATION_ERROR', 'beforeStepId required', requestId, env, 400);
+      }
+      if (!reason) {
+        return jsonError('VALIDATION_ERROR', 'reason required', requestId, env, 400);
+      }
+      await insertPrereqStep(r, { roadmapId: roadmap.id, beforeStepId, reason, actor: user.id });
+    } else {
+      return jsonError('VALIDATION_ERROR', `unknown op: ${op}`, requestId, env, 400);
+    }
+  } catch (err) {
+    return jsonError(
+      'VALIDATION_ERROR',
+      err instanceof Error ? err.message : String(err),
+      requestId,
+      env,
+      400
+    );
+  }
+
+  const fresh = (await r.getCurrentRoadmap(user.id)) ?? roadmap;
+  const nodes = await r.getPlanNodes(fresh.id);
+  return jsonSuccess(
+    { roadmap: buildRoadmapDto({ roadmap: fresh, nodes }) },
+    requestId,
+    env
+  );
 }
 
 export async function handleDeleteAccount(

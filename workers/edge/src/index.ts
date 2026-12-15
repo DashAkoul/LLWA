@@ -49,6 +49,7 @@ import {
   handleUpdateProfile,
   handleDeleteAccount,
   handleProgress,
+  handleRoadmapEdit,
   handleDebugDelta,
   runCycleGeneration,
 } from './routes/learn';
@@ -468,6 +469,8 @@ async function dispatch(
       return handleRoleplayFinish(request, context);
     case 'progress':
       return handleProgress(request, context);
+    case 'roadmap-edit':
+      return handleRoadmapEdit(request, context);
     case 'debug-delta':
       return handleDebugDelta(request, context);
 

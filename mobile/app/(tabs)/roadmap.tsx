@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type RoadmapStation, type RoadmapStep } from '../../src/api';
 import { useAuth } from '../../src/auth/AuthProvider';
 import { useTheme } from '../../src/theme/ThemeProvider';
@@ -39,6 +39,12 @@ export default function RoadmapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  /** ویرایش فاز draft (C6) — تغییر ایستگاه شروع و رد ایستگاه مسلط‌شده */
+  const editMutation = useMutation({
+    mutationFn: (body: Parameters<typeof api.editRoadmap>[0]) => api.editRoadmap(body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['home'] }),
+  });
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['home'],
@@ -390,6 +396,18 @@ export default function RoadmapScreen() {
                     key={station.ordinal}
                     station={station}
                     total={roadmap.stations.length}
+                    isDraft={roadmap.status === 'draft'}
+                    busy={editMutation.isPending}
+                    onStartHere={(id) =>
+                      editMutation.mutate({ op: 'set-start-station', stationId: id })
+                    }
+                    onSkip={(id) =>
+                      editMutation.mutate({
+                        op: 'drop-station',
+                        stationId: id,
+                        reason: t('mobile.roadmap.skipReason'),
+                      })
+                    }
                   />
                 ))}
               </View>
@@ -405,7 +423,21 @@ export default function RoadmapScreen() {
 // کارت ایستگاه
 // ─────────────────────────────────────────────────────────────────────
 
-function StationCard({ station, total }: { station: RoadmapStation; total: number }) {
+function StationCard({
+  station,
+  total,
+  isDraft,
+  busy,
+  onStartHere,
+  onSkip,
+}: {
+  station: RoadmapStation;
+  total: number;
+  isDraft?: boolean;
+  busy?: boolean;
+  onStartHere?: (stationId: string) => void;
+  onSkip?: (stationId: string) => void;
+}) {
   const { t } = useTranslation();
   const { colors } = useTheme();
 
@@ -501,6 +533,42 @@ function StationCard({ station, total }: { station: RoadmapStation; total: numbe
         ) : null}
       </View>
 
+      {/* ویرایش draft (C6): شروع از این ایستگاه / رد ایستگاه مسلط‌شده */}
+      {isDraft && station.id && station.status === 'planned' ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable
+            onPress={() => onStartHere?.(station.id as string)}
+            disabled={busy}
+            style={{
+              flex: 1,
+              paddingVertical: 8,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.accentRing,
+              alignItems: 'center',
+            }}
+          >
+            <AppText variant="tiny" weight="700" tone="accent">
+              {t('mobile.roadmap.startHere')}
+            </AppText>
+          </Pressable>
+          <Pressable
+            onPress={() => onSkip?.(station.id as string)}
+            disabled={busy}
+            style={{
+              paddingVertical: 8,
+              paddingHorizontal: 14,
+              borderRadius: 12,
+              backgroundColor: colors.bgSecondary,
+              alignItems: 'center',
+            }}
+          >
+            <AppText variant="tiny" tone="textMuted">
+              {t('mobile.roadmap.skipStation')}
+            </AppText>
+          </Pressable>
+        </View>
+      ) : null}
       {/* گام‌ها فقط برای ایستگاه جاری باز می‌شوند — نه برای همه */}
       {station.isCurrent ? (
         <View style={{ gap: 8 }}>

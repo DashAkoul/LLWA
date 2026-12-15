@@ -2670,6 +2670,15 @@ export class ContentRepository {
   ): Promise<void> {
     await this.db.update('plan_nodes', { id: `eq.${id}` }, { status });
   }
+  /** جابه‌جایی ordinal یک گره (درج پیش‌نیاز / بازچینش گام‌ها) */
+  async updatePlanNodeOrdinal(id: string, ordinal: number): Promise<void> {
+    await this.db.update('plan_nodes', { id: `eq.${id}` }, { ordinal });
+  }
+
+  /** یکی بالا بردن نسخهٔ گره — هر تغییر ساختاری روی گره (ویرایش/amendment) */
+  async bumpPlanNodeVersion(id: string, currentVersion: number): Promise<void> {
+    await this.db.update('plan_nodes', { id: `eq.${id}` }, { version: currentVersion + 1 });
+  }
 
   /** گرهٔ چرخهای که هنوز چرخهای نساخته — تنها نقطهٔ انتخاب dual-read. */
   async findUnlinkedCycleNode(stepId: string): Promise<PlanNodeRow | null> {
