@@ -870,7 +870,11 @@ export default {
         wordsLearning: "Learning",
         wordsDone: "Consolidated",
         errors: "Most frequent errors",
-        noData: "No data yet"
+        noData: "No data yet",
+        roadmapTitle: "Learning roadmap",
+        roadmapHint: "Station → step → cycle → daily lesson",
+        itemSet: "Roadmap items & patterns",
+        taskBattery: "Roadmap assessment tasks"
       },
       settings: {
         title: "Settings",

@@ -868,7 +868,11 @@ export default {
         wordsLearning: "در حال یادگیری",
         wordsDone: "تثبیت‌شده",
         errors: "پرتکرارترین خطاها",
-        noData: "هنوز داده‌ای ثبت نشده"
+        noData: "هنوز داده‌ای ثبت نشده",
+        roadmapTitle: "نقشهٔ راه یادگیری",
+        roadmapHint: "ایستگاه ← گام ← چرخه ← درس روزانه",
+        itemSet: "واژه‌ها و ساختارهای مسیر",
+        taskBattery: "تمرین‌های سنجش مسیر"
       },
       settings: {
         title: "تنظیمات",

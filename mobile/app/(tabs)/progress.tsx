@@ -58,6 +58,8 @@ export default function ProgressScreen() {
   const consolidated = d?.wordLists?.mastered ?? [];
   const errors = d?.errorProfile ?? [];
   const map = home?.map;
+  /** نقشهٔ اجرایی پنج‌سطحی — از `home` می‌آید (همان کش تب خانه) */
+  const roadmap = home?.roadmap ?? null;
 
   /**
    * چهار محور رادار.
@@ -139,7 +141,11 @@ export default function ProgressScreen() {
   }
 
   const isEmpty =
-    !(d?.lessonsCompleted ?? 0) && !learning.length && !consolidated.length && avgPct === 0;
+    !(d?.lessonsCompleted ?? 0) &&
+    !learning.length &&
+    !consolidated.length &&
+    avgPct === 0 &&
+    !roadmap;
 
   return (
     <Screen bottomInset={TAB_DOCK_CLEARANCE} contentStyle={{ paddingHorizontal: 0 }}>
@@ -391,6 +397,177 @@ export default function ProgressScreen() {
                   ))}
                 </View>
               </View>
+            ) : null}
+
+            {/* ── ۲.۵ نقشهٔ راه پنج‌سطحی ─────────────────────────────── */}
+            {roadmap ? (
+              <Pressable
+                onPress={() => router.push('/(tabs)/roadmap')}
+                style={{
+                  borderRadius: 24,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.card,
+                  padding: 20,
+                  gap: 14,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ gap: 2, flex: 1 }}>
+                    <AppText variant="title" weight="700">
+                      {t('mobile.progress.roadmapTitle')}
+                    </AppText>
+                    <AppText variant="caption" tone="textHint">
+                      {t('mobile.progress.roadmapHint')}
+                    </AppText>
+                  </View>
+                  <Pill
+                    label={
+                      roadmap.locked ? t('mobile.roadmap.locked') : t('mobile.roadmap.draft')
+                    }
+                    tone={roadmap.locked ? 'successSoft' : 'warningSoft'}
+                    color={roadmap.locked ? 'success' : 'warning'}
+                    style={{ alignSelf: 'center' }}
+                  />
+                </View>
+
+                {roadmap.current ? (
+                  <View style={{ gap: 4 }}>
+                    <AppText variant="caption" weight="600" tone="accent">
+                      {t('mobile.roadmap.position')}
+                    </AppText>
+                    <AppText variant="small" weight="700" numberOfLines={1}>
+                      {roadmap.current.stepTitle}
+                    </AppText>
+                    <AppText variant="caption" tone="textHint" numberOfLines={1}>
+                      {`${t('mobile.roadmap.stationOf', {
+                        index: roadmap.current.stationOrdinal,
+                        total: roadmap.stations.length,
+                      })} · ${t('mobile.roadmap.cycleOf', {
+                        index: roadmap.current.cycleOrdinal,
+                        total: roadmap.totalCycles,
+                      })}`}
+                    </AppText>
+                  </View>
+                ) : null}
+
+                <View style={{ gap: 6 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <AppText variant="caption" tone="textHint">
+                      {t('mobile.roadmap.progressLabel')}
+                    </AppText>
+                    <MonoText size={11} tone="accent">
+                      {`${roadmap.completedCycles}/${roadmap.totalCycles} · ${roadmap.progressPct}%`}
+                    </MonoText>
+                  </View>
+                  <ProgressBar value={clamp(roadmap.progressPct) / 100} height={8} />
+                </View>
+
+                {/* ایستگاه‌ها — وضعیت هر ایستگاه با شمار گام‌ها */}
+                <View style={{ gap: 8 }}>
+                  {roadmap.stations.slice(0, 6).map((st) => (
+                    <View
+                      key={`${st.ordinal}-${st.id ?? 'x'}`}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                    >
+                      <Ionicons
+                        name={
+                          st.status === 'completed'
+                            ? 'checkmark-circle'
+                            : st.status === 'skipped'
+                              ? 'remove-circle-outline'
+                              : st.isCurrent
+                                ? 'radio-button-on'
+                                : 'ellipse-outline'
+                        }
+                        size={16}
+                        color={
+                          st.status === 'completed'
+                            ? colors.success
+                            : st.isCurrent
+                              ? colors.accent
+                              : colors.textMuted
+                        }
+                      />
+                      <AppText
+                        variant="caption"
+                        tone={st.status === 'skipped' ? 'textHint' : 'text'}
+                        numberOfLines={1}
+                        style={{ flex: 1 }}
+                      >
+                        {`${st.ordinal}. ${st.title}`}
+                      </AppText>
+                      <MonoText size={10} tone="textHint">
+                        {`${st.completedSteps}/${st.totalSteps}`}
+                      </MonoText>
+                    </View>
+                  ))}
+                </View>
+
+                {/* مجموعهٔ محتوای مسیر (itemSet) */}
+                {roadmap.itemSet.length ? (
+                  <View style={{ gap: 8 }}>
+                    <AppText variant="caption" weight="600" tone="textHint">
+                      {t('mobile.progress.itemSet')}
+                    </AppText>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {roadmap.itemSet.slice(0, 12).map((item, i) => (
+                        <View
+                          key={`${item}-${i}`}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                            borderRadius: 999,
+                            backgroundColor: colors.bgSecondary,
+                          }}
+                        >
+                          <AppText variant="caption" tone="text">
+                            {item}
+                          </AppText>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+
+                {/* باتری تمرین‌های سنجش (taskBattery) */}
+                {roadmap.taskBattery.length ? (
+                  <View style={{ gap: 8 }}>
+                    <AppText variant="caption" weight="600" tone="textHint">
+                      {t('mobile.progress.taskBattery')}
+                    </AppText>
+                    {roadmap.taskBattery.slice(0, 4).map((task, i) => (
+                      <View
+                        key={`${task.rubricId}-${i}`}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                      >
+                        <AppText variant="caption" numberOfLines={1} style={{ flex: 1 }}>
+                          {task.type}
+                        </AppText>
+                        <Pill
+                          label={`${task.passScore}%`}
+                          tone="bgSecondary"
+                          color="accent"
+                          style={{ alignSelf: 'center' }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </Pressable>
             ) : null}
 
             {/* ── ۳. نمودار ستونی ۷/۵ ستونه ───────────────────────── */}
