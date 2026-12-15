@@ -21,8 +21,10 @@ describe('pickCycleItems', () => {
   });
 
   it('advances the window each cycle so consecutive cycles do not repeat items', () => {
-    const first = new Set(pickCycleItems(pool, 1));
-    const second = pickCycleItems(pool, 2);
+    // استخر باید بزرگ‌تر از دو پنجره باشد تا برش‌ها روی هم نیفتند
+    const big = Array.from({ length: CYCLE_ITEM_WINDOW * 2 }, (_, i) => `en:w${i}:1:1`);
+    const first = new Set(pickCycleItems(big, 1));
+    const second = pickCycleItems(big, 2);
     expect(second.some((c) => first.has(c))).toBe(false);
     expect(second[0]).toBe(`en:w${CYCLE_ITEM_WINDOW}:1:1`);
   });

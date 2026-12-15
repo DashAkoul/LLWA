@@ -18,8 +18,12 @@ import type {
   MetricExitCriteria,
 } from '@llwa/shared/curriculum';
 
-/** حداکثر آیتم تازه‌ای که یک چرخه از کتابخانه برمی‌دارد (سقف بار چرخه) */
-export const CYCLE_ITEM_WINDOW = 24;
+/**
+ * حداکثر آیتم تازه‌ای که یک چرخه از کتابخانه برمی‌دارد.
+ * سقف واقعی از `planLessonLoad` می‌آید: روزهای آموزشی × آیتم‌های هر درس.
+ * با `newItemsPerLesson = {15:5, 30:9}` و ۵ روز آموزشی ⇒ حداکثر ۴۵.
+ */
+export const CYCLE_ITEM_WINDOW = 45;
 
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return 0;
