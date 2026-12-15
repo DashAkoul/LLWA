@@ -39,6 +39,7 @@ import {
   type ItemStateView,
 } from '@llwa/shared/curriculum';
 import { nextLocalUnlockMs } from '../services/lesson-unlock';
+import { nextLessonDays } from '../services/lesson-buffer';
 import type { RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { errorTypeFor, skillFor } from '../services/error-taxonomy';
@@ -378,45 +379,53 @@ export async function handleHome(
   let current = lessons.find((l) => !l.is_completed);
   let currentReady = current && lessonContentReady(current.part_1_data);
 
-  // اگر محتوای روز جاری هنوز ساخته نشده (تولید ماژولار)، همین حالا و در همین
-  // درخواست بسازش. این «تولید تنبل» تضمین می‌کند کاربر هیچ‌وقت درس خالی نبیند
-  // و به waitUntil (که Cloudflare لغو می‌کند) وابسته نباشیم.
-  //
-  // ⚠️ وقتی Queue فعال است، روزهای ۲..۷ را consumer می‌سازد. اگر اینجا هم
-  // بسازیم، دو فراخوانی AI موازی (و اتلاف سهمیه) داریم. پس inline فقط برای
-  // روز ۱ (که هرگز به صف نمی‌رود) یا وقتی صف تنظیم نشده اجرا می‌شود.
-  const useQueue = Boolean(env.GENERATION_QUEUE);
-  const inlineAllowed = !useQueue || current?.day_number === 1;
-
-  // ⚠️ اگر محتوا آماده نیست و تولید inline مجاز نیست (روز ۲..۷ با صف)،
-  // باید **به صف** سپرده شود؛ وگرنه صفحه تا ابد «در حال آماده‌سازی» می‌ماند.
-  if (current && !currentReady && !inlineAllowed && env.GENERATION_QUEUE) {
-    void env.GENERATION_QUEUE.send({
-      kind: 'generate-lesson',
-      userId: user.id,
-      cycleId: activeCycle.id,
-      cycleNumber: activeCycle.cycle_number,
-      dayNumber: current.day_number,
-    }).catch(() => undefined);
-  }
-  if (current && !currentReady && inlineAllowed) {
-    const gen = await runLessonGeneration(
-      env,
-      user.id,
-      activeCycle.id,
-      activeCycle.cycle_number,
-      current.day_number
-    );
-    if (gen.ok) {
-      const refreshed = await r.getLessonsForCycle(activeCycle.id);
-      const fresh = refreshed.find((l) => l.id === current!.id);
-      if (fresh) {
-        current = fresh;
-        currentReady = lessonContentReady(fresh.part_1_data);
+  /**
+   * ⚠️ C10: در مسیر باز کردن درس **هیچ فراخوانی زندهٔ مدل** نداریم.
+   * درس‌ها از پیش و با بافر ۲ درس جلوتر ساخته می‌شوند (prefetchNextLesson).
+   * اگر محتوای روز جاری هنوز نرسیده باشد فقط به پس‌زمینه (صف/ورک‌فلو) سپرده
+   * می‌شود و UI وضعیت «در حال آماده‌سازی» را نشان می‌دهد — نه اینکه درخواست
+   * کاربر منتظر مدل بماند.
+   *
+   * استثنا: محیط بدون صف و بدون waitUntil (تست/توسعهٔ محلی) که همان‌جا
+   * تولید می‌شود تا مسیر محلی قابل استفاده بماند.
+   */
+  if (current && !currentReady) {
+    if (env.GENERATION_QUEUE) {
+      void env.GENERATION_QUEUE.send({
+        kind: 'generate-lesson',
+        userId: user.id,
+        cycleId: activeCycle.id,
+        cycleNumber: activeCycle.cycle_number,
+        dayNumber: current.day_number,
+      }).catch(() => undefined);
+    } else if (context.waitUntil) {
+      context.waitUntil(
+        runLessonGeneration(
+          env,
+          user.id,
+          activeCycle.id,
+          activeCycle.cycle_number,
+          current.day_number
+        ).catch(() => undefined)
+      );
+    } else {
+      const gen = await runLessonGeneration(
+        env,
+        user.id,
+        activeCycle.id,
+        activeCycle.cycle_number,
+        current.day_number
+      );
+      if (gen.ok) {
+        const refreshed = await r.getLessonsForCycle(activeCycle.id);
+        const fresh = refreshed.find((l) => l.id === current!.id);
+        if (fresh) {
+          current = fresh;
+          currentReady = lessonContentReady(fresh.part_1_data);
+        }
       }
     }
   }
-
   // بخش‌های تکمیل‌شدهٔ درس جاری — سمت سرور (مستقل از دستگاه)
   const partsDone =
     current && currentReady ? await r.getLessonParts(user.id, current.id) : 0;
@@ -764,13 +773,7 @@ export async function handleCompleteLesson(
   await r.unlockNextLesson(lesson.cycle_id, lesson.day_number);
 
   // ── 3.5 پیش‌بارگذاری روز بعد (کاربر هرگز منتظر تولید نماند) ───────
-  await prefetchNextLesson(
-    context,
-    user.id,
-    lesson.cycle_id,
-    lesson.day_number,
-    user.streak_count ?? 0
-  );
+  await prefetchNextLesson(context, user.id, lesson.cycle_id, lesson.day_number);
 
   // ── 4. پاداش و استریک ────────────────────────────────────────────
   const lessonScore = scoreLesson({
@@ -2131,43 +2134,56 @@ async function prefetchNextLesson(
   context: RequestContext,
   userId: string,
   cycleId: string,
-  completedDay: number,
-  /** استریک کاربر — برای تصمیم «آیا ارزش پیش‌تولید دارد؟» */
-  streakCount = 0
+  completedDay: number
 ): Promise<void> {
-  if (completedDay >= CYCLE_LENGTH_DAYS) return; // روز ۷ = پایان چرخه
-
   /**
-   * ⚠️ بهینه‌سازی هزینه: پیش‌تولید درس فردا برای کاربری که فردا برنمی‌گردد
-   * هدر می‌رود. فقط برای کاربرِ پیوسته (استریک ≥۲) پیش‌تولید می‌کنیم؛
-   * بقیه در اولین باز کردن، inline/صف ساخته می‌شود.
+   * ⚠️ C10: بافر ۲ درس جلوتر. روزهایی که محتوایشان آماده نیست به پس‌زمینه
+   * (صف/ورک‌فلو) سپرده می‌شوند تا در مسیر باز کردن درس فراخوانی زندهٔ
+   * مدل نداشته باشیم.
    */
-  if (streakCount < 2) return;
+  const days = nextLessonDays(completedDay, CYCLE_LENGTH_DAYS);
+  if (days.length === 0) return;
 
-  const nextDay = completedDay + 1;
   const r = repo(context.env);
   const cycle = await r.getCycleById(cycleId);
   if (!cycle) return;
 
+  const existing = await r.getLessonsForCycle(cycleId).catch(() => []);
+  const pending = days.filter((d) => {
+    const l = existing.find((x) => x.day_number === d);
+    return !l || !lessonContentReady(l.part_1_data);
+  });
+  if (pending.length === 0) return;
+
   const queue = context.env.GENERATION_QUEUE;
   if (queue) {
-    await queue
-      .send({
-        kind: 'generate-lesson',
-        userId,
-        cycleId,
-        cycleNumber: cycle.cycle_number,
-        dayNumber: nextDay,
-      })
-      .catch(() => undefined);
+    for (const dayNumber of pending) {
+      await queue
+        .send({
+          kind: 'generate-lesson',
+          userId,
+          cycleId,
+          cycleNumber: cycle.cycle_number,
+          dayNumber,
+        })
+        .catch(() => undefined);
+    }
     return;
   }
 
   if (!context.waitUntil) return;
   context.waitUntil(
-    runLessonGeneration(context.env, userId, cycleId, cycle.cycle_number, nextDay).catch(
-      () => undefined
-    )
+    (async () => {
+      for (const dayNumber of pending) {
+        await runLessonGeneration(
+          context.env,
+          userId,
+          cycleId,
+          cycle.cycle_number,
+          dayNumber
+        ).catch(() => undefined);
+      }
+    })()
   );
 }
 
