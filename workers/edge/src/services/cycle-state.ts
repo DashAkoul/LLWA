@@ -41,3 +41,18 @@ export function nextCycleState(input: CycleStateInput): CycleState | null {
 export function canAdvanceCycleState(from: CycleState, to: CycleState): boolean {
   return CYCLE_STATE_ORDER.indexOf(to) >= CYCLE_STATE_ORDER.indexOf(from);
 }
+
+/**
+ * خلاصهٔ یک‌خطی ارزیابی روز ۶ برای ورودی تولید چرخهٔ بعد.
+ * «ارزیابی روز ۶ → اصلاح درس‌های روز ۲ به بعد چرخهٔ بعد» (جدول تولید تنبل).
+ */
+export function evaluationSummary(evaluation: unknown): string | null {
+  if (!evaluation || typeof evaluation !== 'object') return null;
+  const e = evaluation as Record<string, unknown>;
+  const accuracy = Number(e['accuracyPct'] ?? NaN);
+  const decision = typeof e['decision'] === 'string' ? e['decision'] : '';
+  if (!Number.isFinite(accuracy) && !decision) return null;
+  const passed = e['cyclePassed'] === true;
+  const acc = Number.isFinite(accuracy) ? Math.round(accuracy) : 0;
+  return `day-6 evaluation: accuracy ${acc}%, passed=${passed}, next=${decision || '?'}`;
+}

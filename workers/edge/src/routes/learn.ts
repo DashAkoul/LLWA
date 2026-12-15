@@ -41,7 +41,7 @@ import {
 import { nextLocalUnlockMs } from '../services/lesson-unlock';
 import { nextLessonDays } from '../services/lesson-buffer';
 import { insertPrereqStep, reestimateRoadmap, setStartStation, testOutNode } from '../services/roadmap-edit';
-import { canAdvanceCycleState, nextCycleState } from '../services/cycle-state';
+import { canAdvanceCycleState, evaluationSummary, nextCycleState } from '../services/cycle-state';
 import type { RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { errorTypeFor, skillFor } from '../services/error-taxonomy';
@@ -860,6 +860,27 @@ export async function handleCompleteLesson(
   }
 
   /**
+   * ── 4.6 پیش‌نویس چرخهٔ بعد در پایان روز ۵ (تولید تنبل) ─────────────
+   *
+   * ⚠️ ردیف چرخهٔ بعد با وضعیت GENERATING و state=planned ساخته می‌شود ولی
+   * تولیدش زمان‌بندی نمی‌شود تا چرخهٔ جاری (روز ۶ و ۷) تمام شود. کرون و
+   * retry-cycle این پیش‌نویس را تا اتمام چرخهٔ جاری دست نمی‌زنند.
+   */
+  if (!allDone && completedDays.includes(5) && cycleRow) {
+    try {
+      const nextNumber = cycleRow.cycle_number + 1;
+      const latest = await r.getLatestCycle(user.id);
+      if (!latest || latest.cycle_number < nextNumber) {
+        await r.createGeneratingCycle(user.id, nextNumber);
+      }
+    } catch (err) {
+      console.warn(
+        `[curriculum] next-cycle draft skipped: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+
+  /**
    * تسلط تفکیک‌شده به مهارت — هر درس، شمارندهٔ مهارت خودش را به‌روز می‌کند.
    * ⚠️ جمع‌زدن «تشخیص» و «تولید» در یک عدد، تصویر غلط می‌دهد (۱۱.۶).
    */
@@ -1020,14 +1041,18 @@ export async function handleCompleteLesson(
     hasGeneratingCycle: Boolean(generating),
   });
 
-  if (allDone && !curriculumBlocked && decision.shouldGenerate && cycle) {
+  if (allDone && !curriculumBlocked && cycle) {
     const nextNumber = cycle.cycle_number + 1;
-    await r.createGeneratingCycle(user.id, nextNumber);
+    // پیش‌نویس روز ۵ (اگر باشد) همان ردیف است — دوباره ساخته نمی‌شود
+    const draftExists = Boolean(generating && generating.cycle_number === nextNumber);
+    if (draftExists || decision.shouldGenerate) {
+      if (!draftExists) await r.createGeneratingCycle(user.id, nextNumber);
 
-    // اولویت: Queue/Workflow (مسدودکننده نیست) → fallback inline
-    const via = await scheduleCycleGeneration(context, user.id, nextNumber);
-    nextCycleTriggered = true;
-    generationDeferred = via.via;
+      // اولویت: Queue/Workflow (مسدودکننده نیست) → fallback inline
+      const via = await scheduleCycleGeneration(context, user.id, nextNumber);
+      nextCycleTriggered = true;
+      generationDeferred = via.via;
+    }
   } else if (allDone && decision.reason === 'CALENDAR_PAUSED_STALL') {
     generationDeferred = 'calendar_paused';
   }
@@ -1080,6 +1105,12 @@ export async function handleRetryCycle(
   const cycle = await r.getLatestCycle(user.id);
   if (!cycle) {
     return jsonError('NOT_FOUND', 'no cycle to retry', requestId, env, 404);
+  }
+
+  // ⚠️ پیش‌نویس چرخهٔ بعد (ساخته‌شده در روز ۵) تا اتمام چرخهٔ جاری دست نمی‌خورد
+  const activeNow = await r.getActiveCycle(user.id);
+  if (activeNow && cycle.id !== activeNow.id) {
+    return jsonSuccess({ ok: true, via: 'none', alreadyActive: true }, requestId, env);
   }
 
   // اگر چرخه سالم است، دوباره تولید نکن (idempotent + محافظ هزینهٔ AI)
@@ -2925,7 +2956,20 @@ async function buildGenerationInput(
   cycleNumber: number,
   plan?: { map: LearningMap; stepPlan: OutlineStep | null }
 ): Promise<CycleGenerationInput | null> {
-  const previous = await r.getActiveCycle(user.id);
+  /**
+   * ⚠️ چرخهٔ قبلی: هنگام تولید چرخهٔ بعدی، چرخهٔ جاری همین حالا COMPLETED شده
+   * و getActiveCycle نال برمی‌گرداند. بدون fallback، delta و امتیاز آزمون
+   * پنهان و ارزیابی روز ۶ هرگز به تولید چرخهٔ بعد نمی‌رسید.
+   */
+  const activePrev = await r.getActiveCycle(user.id);
+  const latestPrev = activePrev ? null : await r.getLatestCycle(user.id);
+  const previous =
+    activePrev ??
+    (latestPrev &&
+    latestPrev.cycle_number < cycleNumber &&
+    latestPrev.status === 'COMPLETED'
+      ? latestPrev
+      : null);
   const previousLessons = previous ? await r.getLessonsForCycle(previous.id) : [];
   const telemetry = previous ? await r.getTelemetryForCycle(previous.id) : [];
   const lexical = await r.getLexicalItems(user.id, user.target_language);
@@ -3006,7 +3050,12 @@ async function buildGenerationInput(
     cycleNumber,
     delta,
     previousCycleSummary: previous
-      ? `${previous.title}${previous.focus_summary ? ` — ${previous.focus_summary}` : ''}`
+      ? [
+          `${previous.title}${previous.focus_summary ? ` — ${previous.focus_summary}` : ''}`,
+          evaluationSummary(previous.evaluation),
+        ]
+          .filter(Boolean)
+          .join(' · ')
       : null,
   };
 }
@@ -4330,6 +4379,17 @@ export async function handleOnboarding(
 
     // اولویت: Queue/Workflow (مسدودکننده نیست) → fallback inline
     const via = await scheduleCycleGeneration(context, user.id, 1);
+
+    /**
+     * ⚠️ استارت سرد: دو درس اول باید در جریان onboarding آماده باشند.
+     * مسیر workflow/queue همهٔ روزها را در پس‌زمینه می‌سازد؛ در مسیر inline
+     * (بدون صف) روز ۲ هم همین‌جا تولید می‌شود.
+     */
+    if (via.via === 'inline') {
+      const day2 = runLessonGeneration(env, user.id, cycle.id, 1, 2).catch(() => undefined);
+      if (context.waitUntil) context.waitUntil(day2);
+      else await day2;
+    }
     return jsonSuccess(
       {
         onboardingComplete: true,

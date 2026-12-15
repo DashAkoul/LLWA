@@ -151,6 +151,10 @@ export async function runBackgroundGeneration(
   const stuck = await r.listStaleGeneratingCycles(10 * 60_000, maxCycles);
   for (const cyc of stuck) {
     if (Date.now() - cyclesStart > budgetMs - lessonsBudget) break;
+    // ⚠️ پیش‌نویس چرخهٔ بعد (ساخته‌شده در روز ۵) تا اتمام چرخهٔ جاری تولید نمی‌شود
+    if (await r.getActiveCycle(cyc.user_id)) continue;
+    // ⚠️ پیش‌نویس چرخهٔ بعد (ساخته‌شده در روز ۵) تا اتمام چرخهٔ جاری تولید نمی‌شود
+    if (await r.getActiveCycle(cyc.user_id)) continue;
     const cycLessons = await r.getLessonsForCycle(cyc.id);
     const day1 = cycLessons.find((l) => l.day_number === 1);
     const day1Ready =

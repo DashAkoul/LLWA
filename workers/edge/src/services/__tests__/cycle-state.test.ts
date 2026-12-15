@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CYCLE_STATE_ORDER, canAdvanceCycleState, nextCycleState } from '../cycle-state';
+import { CYCLE_STATE_ORDER, canAdvanceCycleState, evaluationSummary, nextCycleState } from '../cycle-state';
 
 describe('nextCycleState — ماشین ۶ حالتهٔ چرخه', () => {
   it('ترتیب شش حالت مطابق منطق کار اپ است', () => {
@@ -54,5 +54,29 @@ describe('nextCycleState — ماشین ۶ حالتهٔ چرخه', () => {
     expect(canAdvanceCycleState('active', 'active')).toBe(true);
     expect(canAdvanceCycleState('evaluated', 'transfer')).toBe(false);
     expect(canAdvanceCycleState('closed', 'active')).toBe(false);
+  });
+});
+
+describe('evaluationSummary — سیگنال ارزیابی روز ۶ برای چرخهٔ بعد', () => {
+  it('خلاصهٔ یک‌خطی با دقت و تصمیم می‌سازد', () => {
+    const out = evaluationSummary({
+      accuracyPct: 82.4,
+      cyclePassed: true,
+      decision: 'next_base_cycle',
+    });
+    expect(out).toContain('82%');
+    expect(out).toContain('passed=true');
+    expect(out).toContain('next=next_base_cycle');
+  });
+
+  it('ارزیابی نامعتبر → null', () => {
+    expect(evaluationSummary(null)).toBeNull();
+    expect(evaluationSummary({})).toBeNull();
+  });
+
+  it('شکست چرخه → passed=false و remediation', () => {
+    const out = evaluationSummary({ accuracyPct: 40, cyclePassed: false, decision: 'remediation' });
+    expect(out).toContain('passed=false');
+    expect(out).toContain('remediation');
   });
 });
