@@ -94,7 +94,8 @@ import {
   type OutlineStep,
   type RoadmapOutline,
 } from '../services/plan-graph';
-import { assembleLessonFromLibrary } from '../services/lesson-assembly';
+import { assembleLessonFromLibrary, termFromStableCode } from '../services/lesson-assembly';
+import { resolveCycleCriteria } from '../services/cycle-items';
 
 /** فلگ سمت سرور — پیشفرض خاموش؛ خاموش یعنی مسیر قدیمی دستنخورده. */
 const CURRICULUM_FLAG = 'curriculum_plan_nodes';
@@ -2438,13 +2439,16 @@ async function runCurriculumCycleGeneration(
   r: ContentRepository,
   user: UserRow,
   generating: Awaited<ReturnType<ContentRepository['getGeneratingCycle']>>
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; fallback?: boolean }> {
   if (!generating) return { ok: false, error: 'no GENERATING cycle' };
 
   const map = await ensureLearningMap(r, user, env);
   const roadmap = await r.getCurrentRoadmap(user.id);
   const step = roadmap ? await ensureActiveStep(r, roadmap.id) : null;
-  if (!step) return { ok: false, error: 'no active curriculum step' };
+  if (!step) {
+    // هیچ چیز نوشته نشده → AI می‌تواند همان چرخه را بسازد (کاربر قدیمی بدون نقشه)
+    return { ok: false, fallback: true, error: 'no active curriculum step' };
+  }
 
   const consecutive = await r.countConsecutiveRemediations(user.id, generating.cycle_number);
   const kind = consecutive > 0 ? 'remediation' : 'base';
@@ -2459,18 +2463,42 @@ async function runCurriculumCycleGeneration(
 
   let skeleton: CycleSkeleton | null = null;
   if (!existing) {
-    const criteria = parseExitCriteria(node.exit_criteria);
-    if (!criteria) {
+    const nodeCriteria = parseExitCriteria(node.exit_criteria);
+    if (!nodeCriteria) {
       return { ok: false, error: 'cycle node has no evaluable exit criteria' };
+    }
+
+    /**
+     * ⚠️ گره‌های چرخه فقط معیار سنجه‌ای دارند؛ اسکلت قطعی به فهرست کد
+     * آیتم نیاز دارد. آیتم‌ها از کتابخانه (فقط نسخهٔ published) انتخاب
+     * می‌شوند و اگر کتابخانه برای این زبان خالی باشد به مسیر AI برمی‌گردیم.
+     */
+    const libraryPool =
+      nodeCriteria.kind === 'items' ? [] : await r.listLibraryCodes(user.target_language, 100);
+    const criteria = resolveCycleCriteria(nodeCriteria, libraryPool, generating.cycle_number);
+    if (!criteria) {
+      return {
+        ok: false,
+        fallback: true,
+        error: 'content library has no published items for this cycle',
+      };
     }
 
     const lexical = await r.getLexicalItems(user.id, user.target_language);
     const now = new Date();
+    /** نگاشت واژهٔ لکسیکن → کد آیتم کتابخانه (`en:run:1:1` → `run`) */
+    const codeByTerm = new Map<string, string>();
+    if (criteria.kind === 'items') {
+      for (const code of criteria.items) {
+        const term = termFromStableCode(code);
+        if (term && !codeByTerm.has(term)) codeByTerm.set(term, code);
+      }
+    }
     const itemStates: Record<string, ItemStateView> = {};
     const due = lexical
       .filter((l) => l.next_review_at && new Date(l.next_review_at) <= now)
       .map((l) => ({
-        itemId: l.term,
+        itemId: codeByTerm.get(l.term) ?? l.term,
         dueAt: new Date(l.next_review_at!),
         now,
       }));
@@ -2479,8 +2507,10 @@ async function runCurriculumCycleGeneration(
     // میگیریم: فقط آیتمهایی که صریحاً mastered هستند وارد حالت تثبیتشده.
     for (const l of lexical) {
       if (!l.mastered) continue;
-      itemStates[l.term] = {
-        itemId: l.term,
+      const code = codeByTerm.get(l.term);
+      if (!code) continue;
+      itemStates[code] = {
+        itemId: code,
         box: l.box,
         productionSuccesses: l.success_count,
         successDays: [],
@@ -2510,7 +2540,11 @@ async function runCurriculumCycleGeneration(
     });
 
     if (skeleton.itemOrder.length === 0) {
-      return { ok: false, error: 'curriculum skeleton is empty; refusing to publish a partial cycle' };
+      return {
+        ok: false,
+        fallback: true,
+        error: 'curriculum skeleton is empty; falling back to AI generation',
+      };
     }
 
     await r.linkCycleToNode({
@@ -2576,21 +2610,32 @@ async function runCurriculumCycleGeneration(
       previousCycleSummary: null,
     } satisfies CycleGenerationInput);
 
+  /**
+   * ⚠️ مونتاژ **قبل** از هر نوشتنی انجام می‌شود: اگر یک روز محتوای کافی
+   * نداشت، هیچ ردیفی نوشته نشده و می‌توان بی‌خطر به مسیر AI برگشت. قبلاً
+   * اول outline ذخیره می‌شد و بعد روزِ ناقص چرخه را نیمه‌کاره رها می‌کرد.
+   */
+  const assembled = skeleton.days.map((day) => ({
+    day,
+    lesson: assembleLessonFromLibrary(day, variants, outline.titleUi),
+  }));
+  const missing = assembled.find((a) => !a.lesson);
+  if (missing) {
+    return {
+      ok: false,
+      fallback: true,
+      error: `no published content for day ${missing.day.dayNumber}; falling back to AI generation`,
+    };
+  }
+
   await r.persistCycleOutline(cycleId, outline, {
     model: 'curriculum:deterministic',
     ms: 0,
     input,
   });
 
-  for (const day of skeleton.days) {
-    const lesson = assembleLessonFromLibrary(day, variants, outline.titleUi);
-    if (!lesson) {
-      return {
-        ok: false,
-        error: `no published content for day ${day.dayNumber}; cycle left incomplete`,
-      };
-    }
-    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson), 'AVAILABLE', {
+  for (const { day, lesson } of assembled) {
+    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson!), 'AVAILABLE', {
       contentVersion: LESSON_CONTENT_VERSION,
     });
   }
@@ -2798,15 +2843,20 @@ export async function runCycleGeneration(
 
   /**
    * ⚠️ dual-read: انتخاب در **یک نقطه** انجام میشود. وقتی فلگ روشن است،
-   * هیچ مسیر AI برای همین چرخه اجرا نمیشود (حتی بهعنوان fallback) — وگرنه
-   * دو منبع حقیقت برای یک چرخه میساختیم.
+   * مسیر AI فقط اگر مسیر قطعی **پیش از هر نوشتنی** اعلام ناتوانی کند اجرا
+   * میشود (`fallback: true` — کتابخانه برای این زبان/چرخه محتوا ندارد).
+   * در آن حالت هنوز هیچ ردیفی برای این چرخه نوشته نشده، پس دو منبع حقیقت
+   * ساخته نمیشود. خطای واقعی مسیر قطعی (مثل نبود گرهٔ گام) fallback نیست.
    */
   if (await isFlagEnabled(env, CURRICULUM_FLAG)) {
     const curriculum = await runCurriculumCycleGeneration(env, r, user, generating);
-    if (!curriculum.ok) {
-      await markCycleFailed(r, generating.id, curriculum.error ?? 'curriculum generation failed');
+    if (curriculum.ok || !curriculum.fallback) {
+      if (!curriculum.ok) {
+        await markCycleFailed(r, generating.id, curriculum.error ?? 'curriculum generation failed');
+      }
+      return { ok: curriculum.ok, error: curriculum.error };
     }
-    return curriculum;
+    console.warn(`[curriculum] fallback to AI: ${curriculum.error ?? 'unknown'}`);
   }
 
   // ── Build the failover chain from the admin-managed provider pool ──

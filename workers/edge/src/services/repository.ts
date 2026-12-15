@@ -2893,6 +2893,36 @@ export class ContentRepository {
     return out;
   }
 
+  /**
+   * کدهای آیتمی که **دست‌کم یک نسخهٔ منتشرشده** دارند — استخر انتخاب
+   * قطعی آیتم‌های چرخه (`services/cycle-items.ts`).
+   *
+   * ⚠️ ترتیب بر اساس بسامد است (کم‌بسامدترینِ null در آخر) تا آیتم‌های
+   * پرکاربردتر زودتر آموزش داده شوند. بدون شناسهٔ کاربر (C15).
+   */
+  async listLibraryCodes(language: string, limit = 100): Promise<string[]> {
+    const cap = Math.max(1, Math.min(100, limit));
+    const items = await this.db.select<{ id: string; stable_code: string }>('content_items', {
+      language: `eq.${language}`,
+      select: 'id,stable_code',
+      order: 'frequency_rank.asc.nullslast,stable_code.asc',
+      limit: String(cap),
+    });
+    const itemRows = asRows(items) as { id: string; stable_code: string }[];
+    if (itemRows.length === 0) return [];
+
+    const variants = await this.db.select<{ item_id: string }>('content_variants', {
+      item_id: `in.(${itemRows.map((i) => i.id).join(',')})`,
+      status: 'eq.published',
+      select: 'item_id',
+      limit: '500',
+    });
+    const published = new Set(
+      (asRows(variants) as { item_id: string }[]).map((v) => String(v.item_id))
+    );
+    return itemRows.filter((i) => published.has(i.id)).map((i) => i.stable_code);
+  }
+
   // ── CONTENT LIBRARY (فاز ۱) ────────────────────────────────────────
 
   async importContentLibrary(limit: number): Promise<{ items: number; variants: number }> {
