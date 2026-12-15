@@ -77,6 +77,9 @@ interface SubscriptionRow {
   expires_at: string;
 }
 
+/** ماشین ۶ حالتهٔ چرخهٔ یادگیری — مهاجرت 0024 */
+export type CycleState = 'planned' | 'active' | 'transfer' | 'evaluated' | 'closing' | 'closed';
+
 interface CycleRow {
   id: string;
   user_id: string;
@@ -92,6 +95,10 @@ interface CycleRow {
   plan_node_id?: string | null;
   kind?: 'base' | 'remediation';
   skeleton?: unknown;
+  /** مهاجرت 0024 */
+  state?: CycleState;
+  evaluated_at?: string | null;
+  evaluation?: unknown;
 }
 
 interface LessonRow {
@@ -648,6 +655,7 @@ export class ContentRepository {
       cycle_number: cycleNumber,
       title: `Cycle ${cycleNumber}`,
       status: 'GENERATING',
+      state: 'planned',
     });
     return created as CycleRow;
   }
@@ -767,6 +775,7 @@ export class ContentRepository {
   async activateCycleWithFirstLesson(cycleId: string): Promise<void> {
     await this.db.update('cycles', { id: cycleId }, {
       status: 'ACTIVE',
+      state: 'active',
       started_at: new Date().toISOString(),
     });
     await this.db.update(
@@ -826,6 +835,7 @@ export class ContentRepository {
   async resetCycleForRetry(cycleId: string): Promise<void> {
     await this.db.update('cycles', { id: cycleId }, {
       status: 'GENERATING',
+      state: 'planned',
       focus_summary: null,
     });
   }
@@ -902,7 +912,28 @@ export class ContentRepository {
   async markCycleCompleted(cycleId: string): Promise<void> {
     await this.db.update('cycles', { id: cycleId }, {
       status: 'COMPLETED',
+      state: 'closed',
       completed_at: new Date().toISOString(),
+    });
+  }
+
+  /** انتقال وضعیت یادگیری چرخه (ماشین ۶ حالته) — مهاجرت 0024 */
+  async setCycleState(cycleId: string, state: CycleState): Promise<void> {
+    await this.db.update('cycles', { id: cycleId }, { state });
+  }
+
+  /**
+   * ثبت نتیجهٔ ارزیابی بین روز ۶ و ۷ و انتقال به حالت evaluated.
+   * ⚠️ C9: این متد چرخه را نمی‌بندد؛ بستن فقط بعد از روز ۷ است.
+   */
+  async recordCycleEvaluation(
+    cycleId: string,
+    evaluation: Record<string, unknown>
+  ): Promise<void> {
+    await this.db.update('cycles', { id: cycleId }, {
+      state: 'evaluated',
+      evaluation,
+      evaluated_at: new Date().toISOString(),
     });
   }
 
@@ -3034,6 +3065,7 @@ export function toCycleDto(
     titleFa: cycle.title_fa,
     focusSummary: cycle.focus_summary,
     status: cycle.status,
+    state: cycle.state ?? null,
     progress: {
       completedDays: completedDays.length,
       totalDays: CYCLE_LENGTH_DAYS,

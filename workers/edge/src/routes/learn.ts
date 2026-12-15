@@ -40,6 +40,7 @@ import {
 } from '@llwa/shared/curriculum';
 import { nextLocalUnlockMs } from '../services/lesson-unlock';
 import { nextLessonDays } from '../services/lesson-buffer';
+import { canAdvanceCycleState, nextCycleState } from '../services/cycle-state';
 import type { RequestContext } from '../types';
 import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { errorTypeFor, skillFor } from '../services/error-taxonomy';
@@ -83,6 +84,7 @@ import {
   ensureActiveStep,
   ensureCycleNode,
   ensurePlan,
+  evaluateCycleOutcome,
   lockRoadmapAfterFirstCycle,
   parseOutline,
   parseSkeleton,
@@ -818,6 +820,45 @@ export async function handleCompleteLesson(
   const allDone = completedDays.length >= CYCLE_LENGTH_DAYS;
 
   /**
+   * ── 4.5 ماشین حالت چرخه + ارزیابی بین روز ۶ و ۷ (C9) ──────────────
+   *
+   * ⚠️ ارزیابی **بعد از روز ۶ و قبل از روز ۷** انجام می‌شود؛ بستن چرخه
+   * (closed) فقط با تکمیل روز ۷ است. پیش از این هر دو کار به پایان روز ۷
+   * موکول بود و حالت evaluated هرگز وجود نداشت.
+   */
+  const cycleRow = await r.getCycleById(lesson.cycle_id);
+  let day6Evaluation: Day6Evaluation | null = null;
+  try {
+    const done = new Set(completedDays);
+    const expected = nextCycleState({
+      completedDays,
+      hasEvaluation: Boolean(cycleRow?.evaluation),
+    });
+    if (
+      expected &&
+      expected !== 'closing' &&
+      cycleRow?.state &&
+      cycleRow.state !== expected &&
+      canAdvanceCycleState(cycleRow.state, expected)
+    ) {
+      await r.setCycleState(lesson.cycle_id, expected);
+    }
+    if (done.has(6) && !cycleRow?.evaluation) {
+      day6Evaluation = await runDay6Evaluation(r, user.id, lesson.cycle_id);
+      if (day6Evaluation) {
+        await r.recordCycleEvaluation(
+          lesson.cycle_id,
+          day6Evaluation as unknown as Record<string, unknown>
+        );
+      }
+    }
+  } catch (err) {
+    console.warn(
+      `[curriculum] day-6 evaluation skipped: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+
+  /**
    * تسلط تفکیک‌شده به مهارت — هر درس، شمارندهٔ مهارت خودش را به‌روز می‌کند.
    * ⚠️ جمع‌زدن «تشخیص» و «تولید» در یک عدد، تصویر غلط می‌دهد (۱۱.۶).
    */
@@ -943,6 +984,8 @@ export async function handleCompleteLesson(
   // اگر چرخه به گرهٔ برنامه وصل باشد اثر دارد؛ چرخهٔ قدیمی بی‌صدا رد می‌شود.
   let curriculumBlocked: string | null = null;
   if (allDone) {
+    // روز ۷ (مرور سبک) ⇒ چرخه در حالت closing است تا بسته شود
+    await r.setCycleState(lesson.cycle_id, 'closing').catch(() => undefined);
     try {
       const closure = await runCurriculumClosure(env, r, user.id, lesson.cycle_id, lessons);
       if (!closure.closed && closure.reason) curriculumBlocked = closure.reason;
@@ -956,7 +999,7 @@ export async function handleCompleteLesson(
   let nextCycleTriggered = false;
   let generationDeferred: string | null = curriculumBlocked;
 
-  const cycle = await r.getCycleById(lesson.cycle_id);
+  const cycle = cycleRow;
   const generating = await r.getGeneratingCycle(user.id);
 
   /**
@@ -2513,6 +2556,72 @@ async function runCurriculumCycleGeneration(
  * تصمیم «remediation» معیار گام را عوض نمیکند — فقط یک گرهٔ چرخهٔ جدید
  * با فرمت متفاوت میسازد (C7).
  */
+export interface Day6Evaluation {
+  evaluatedAt: string;
+  answers: number;
+  accuracyPct: number;
+  threshold: number;
+  cyclePassed: boolean;
+  stepComplete: boolean;
+  decision: string;
+  runDiagnostics: boolean;
+}
+
+/**
+ * ارزیابی چرخه بعد از تکمیل روز ۶ (بین روز ۶ و ۷).
+ * ⚠️ فقط تصمیم را ثبت می‌کند؛ بستن/پیشبرد/ترمیمی در runCurriculumClosure
+ * بعد از روز ۷ انجام می‌شود (C9). چرخهٔ بدون گرهٔ برنامه ⇒ null.
+ */
+async function runDay6Evaluation(
+  r: ContentRepository,
+  userId: string,
+  cycleId: string
+): Promise<Day6Evaluation | null> {
+  const cycle = await r.getCycleById(cycleId);
+  if (!cycle?.plan_node_id) return null;
+  const node = await r.getPlanNode(cycle.plan_node_id);
+  if (!node) return null;
+
+  const telemetry = await r.getTelemetryForCycle(cycleId);
+  const answers = telemetry.filter((t) => t.event_type === 'ANSWER');
+  const accuracyPct = answers.length
+    ? (100 * answers.filter((a) => a.is_correct).length) / answers.length
+    : 0;
+  const criteria = parseExitCriteria(node.exit_criteria);
+  const threshold = criteria?.kind === 'items' ? criteria.masteryThreshold * 100 : 75;
+  const cyclePassed = answers.length >= MIN_EVIDENCE_ANSWERS && accuracyPct >= threshold;
+
+  const stepCycleNodes = (await r.getPlanNodes(node.roadmap_id, 'cycle')).filter(
+    (n) => n.parent_id === node.parent_id
+  );
+  const cyclesInStep = stepCycleNodes.length;
+  const plannedCycles = Math.max(
+    1,
+    stepCycleNodes.filter((n) => n.status !== 'remediation').length
+  );
+  const stepComplete =
+    criteria?.kind === 'metrics' ? accuracyPct >= criteria.minAccuracy : cyclePassed;
+
+  const decision = evaluateCycleOutcome({
+    cyclePassed,
+    stepComplete,
+    consecutiveRemediations: await r.countConsecutiveRemediations(userId, cycle.cycle_number),
+    cyclesUsed: cyclesInStep,
+    estimateCyclesMin: plannedCycles,
+  });
+
+  return {
+    evaluatedAt: new Date().toISOString(),
+    answers: answers.length,
+    accuracyPct: Math.round(accuracyPct * 100) / 100,
+    threshold,
+    cyclePassed,
+    stepComplete,
+    decision: decision.action,
+    runDiagnostics: decision.runDiagnostics,
+  };
+}
+
 async function runCurriculumClosure(
   env: RequestContext['env'],
   r: ContentRepository,

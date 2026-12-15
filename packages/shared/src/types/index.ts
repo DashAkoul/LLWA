@@ -271,6 +271,8 @@ export interface Cycle {
   titleFa: string | null;
   focusSummary: string | null;
   status: CycleStatus;
+  /** مرحلهٔ یادگیری چرخه (ماشین ۶ حالته، مهاجرت 0024) */
+  state?: 'planned' | 'active' | 'transfer' | 'evaluated' | 'closing' | 'closed' | null;
   progress: {
     completedDays: number;
     totalDays: number;

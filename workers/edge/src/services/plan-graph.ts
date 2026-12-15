@@ -267,6 +267,32 @@ export function decideCycleClosure(input: CloseDecisionInput): CloseDecision {
   return { ok: true, reason: 'CLOSED', decision, next: decision.action };
 }
 
+export interface CycleEvaluationInput {
+  cyclePassed: boolean;
+  stepComplete: boolean;
+  consecutiveRemediations: number;
+  cyclesUsed: number;
+  estimateCyclesMin: number;
+  cfg?: MasteryConfig;
+  cycleCfg?: CycleRulesConfig;
+}
+
+/**
+ * ارزیابی چرخه بدون الزام تکمیل روز ۷ — برای مرحلهٔ «بین ۶ و ۷» (C9).
+ * ⚠️ فقط تصمیم را برمی‌گرداند؛ بستن چرخه کار decideCycleClosure است.
+ */
+export function evaluateCycleOutcome(input: CycleEvaluationInput) {
+  return evaluateCycle({
+    cyclePassed: input.cyclePassed,
+    stepComplete: input.stepComplete,
+    consecutiveRemediations: input.consecutiveRemediations,
+    cyclesUsed: input.cyclesUsed,
+    estimateCyclesMin: input.estimateCyclesMin,
+    cfg: input.cfg ?? DEFAULT_MASTERY,
+    cycleCfg: input.cycleCfg ?? DEFAULT_CYCLE_RULES,
+  });
+}
+
 // ═════════════════════════════════════════════════════════════════════
 // ۳. طرح مسیر — نقشه → ایستگاه → گام → چرخه (S0..S2)
 // ═════════════════════════════════════════════════════════════════════
