@@ -697,6 +697,8 @@ export function buildEstimate(input: {
   totalCycles: number;
   dailyMinutes: number;
   level: string | null;
+  /** فرض‌های اضافه (گروه سنی، قالب مسیر، ...) */
+  extras?: (string | null | undefined)[];
 }): RoadmapEstimate {
   const min = Math.max(1, Math.round(input.totalCycles));
   const max = Math.max(min, Math.ceil(min * 1.5));
@@ -709,6 +711,7 @@ export function buildEstimate(input: {
       `dailyMinutes:${Math.max(1, Math.round(input.dailyMinutes))}`,
       `entryLevel:${(input.level ?? 'ZERO').toUpperCase()}`,
       'remediation:time-not-goal',
+      ...(input.extras ?? []).filter((x): x is string => typeof x === 'string' && x.length > 0),
     ],
   };
 }

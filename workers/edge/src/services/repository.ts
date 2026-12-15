@@ -29,6 +29,8 @@ import {
   lessonKindForDay,
   shouldGenerateNextCycle,
 } from '@llwa/shared';
+import { isEvaluable, type ExitCriteria } from '@llwa/shared/curriculum';
+import { buildContentVersionRefs, estimateLessonSeconds } from './lesson-metrics';
 import { SupabaseClient, SupabaseError } from './supabase';
 import type { AiProviderRow } from './ai-engine';
 import type { Env } from '../types';
@@ -718,7 +720,9 @@ export class ContentRepository {
     cycleId: string,
     dayNumber: number,
     lesson: GeneratedLesson,
-    status: 'LOCKED' | 'AVAILABLE'
+    status: 'LOCKED' | 'AVAILABLE',
+    /** نسخهٔ محتوای مونتاژشده — برای content_version_refs */
+    meta?: { contentVersion?: number }
   ): Promise<void> {
     await this.db.update(
       'lessons',
@@ -735,6 +739,12 @@ export class ContentRepository {
           story: lesson.part3 ?? null,
         },
         status,
+        // سنجه‌های قطعی درس (منطق کار اپ، بند ۵)
+        est_seconds: estimateLessonSeconds(lesson.part1, lesson.part2),
+        content_version_refs: buildContentVersionRefs(
+          lesson.part1,
+          meta?.contentVersion ?? null
+        ) as unknown as Record<string, unknown>,
       }
     );
   }
@@ -2567,6 +2577,8 @@ export class ContentRepository {
     estimate: Record<string, unknown>;
     /** نسخهٔ نقشه — با تغییر هدف باید یکی بالا برود (unique(user_id, version)) */
     version?: number;
+    /** قالب مسیر (قالب انسانی) — از هدف یادگیری مشتق می‌شود */
+    templateId?: string | null;
   }): Promise<RoadmapRow> {
     const created = await this.db.insert<RoadmapRow>('roadmaps', {
       user_id: input.userId,
@@ -2574,6 +2586,7 @@ export class ContentRepository {
       estimate: input.estimate,
       status: 'draft',
       version: Math.max(1, input.version ?? 1),
+      template_id: input.templateId ?? null,
     });
     return created as RoadmapRow;
   }
@@ -2650,7 +2663,22 @@ export class ContentRepository {
     estLessons: { min: number; max: number };
     status?: PlanNodeRow['status'];
     generatedBy?: Record<string, unknown>;
+    /** گزارش اعتبارسنجی — اگر نباشد به‌صورت قطعی ساخته می‌شود (C3/C4) */
+    validationReport?: Record<string, unknown>;
   }): Promise<PlanNodeRow> {
+    const evaluable = isEvaluable(input.exitCriteria as unknown as ExitCriteria);
+    const budgetOk =
+      input.estLessons.min >= 0 && input.estLessons.max >= input.estLessons.min;
+    const validationReport = input.validationReport ?? {
+      ok: evaluable && budgetOk,
+      checks: {
+        evaluable,
+        budgetOk,
+        criteriaKind: typeof input.exitCriteria['kind'] === 'string' ? input.exitCriteria['kind'] : null,
+      },
+      deterministic: true,
+      validatedAt: new Date().toISOString(),
+    };
     const created = await this.db.insert<PlanNodeRow>('plan_nodes', {
       roadmap_id: input.roadmapId,
       parent_id: input.parentId,
@@ -2660,6 +2688,7 @@ export class ContentRepository {
       exit_criteria: input.exitCriteria,
       est_lessons: input.estLessons,
       generated_by: input.generatedBy ?? null,
+      validation_report: validationReport,
     });
     return created as PlanNodeRow;
   }

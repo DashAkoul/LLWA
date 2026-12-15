@@ -2359,7 +2359,23 @@ async function resolveCyclePlan(
       ? outline?.stations.find((s) => s.ordinal === station.ordinal)
       : undefined;
     const stepPlan = stationPlan?.steps.find((s) => s.ordinal === step.ordinal) ?? null;
-    const cyclePlan = stepPlan?.cycles.find((c) => c.ordinal === node.ordinal) ?? null;
+    let cyclePlan = stepPlan?.cycles.find((c) => c.ordinal === node.ordinal) ?? null;
+    /**
+     * ⚠️ چرخهٔ ترمیمی گره‌ای با ordinal بزرگ‌تر از طرح دارد (سقف چرخه‌های گام
+     * پر شده). بدون fallback عنوان/فوکوس از طرح نمی‌آمد و چرخه با عنوان
+     * خنثی «Curriculum cycle N» می‌ماند.
+     */
+    if (!cyclePlan && node.status === 'remediation') {
+      const baseTitle = stepPlan?.titleUi ?? stepPlan?.title ?? 'مرور';
+      cyclePlan = {
+        ordinal: node.ordinal,
+        key: `${stepPlan?.key ?? step.id}-remediation-${node.ordinal}`,
+        title: `Remediation: ${stepPlan?.title ?? 'step'}`,
+        titleUi: `ترمیمی: ${baseTitle}`,
+        focus: `remediation of ${stepPlan?.cycles[0]?.focus ?? stepPlan?.title ?? 'previous cycle'}`,
+        focusUi: `تقویت دوبارهٔ ${stepPlan?.competencyUi ?? baseTitle} با زمان بیشتر`,
+      };
+    }
     return { stepPlan, cyclePlan };
   };
 
@@ -2574,7 +2590,9 @@ async function runCurriculumCycleGeneration(
         error: `no published content for day ${day.dayNumber}; cycle left incomplete`,
       };
     }
-    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson), 'AVAILABLE');
+    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson), 'AVAILABLE', {
+      contentVersion: LESSON_CONTENT_VERSION,
+    });
   }
 
   await r.activateCycle(cycleId);
@@ -3222,7 +3240,9 @@ async function runModularGeneration(
     };
   }
 
-  await r.fillLessonContent(cycleId, 1, stampContentVersion(lesson1), 'AVAILABLE');
+  await r.fillLessonContent(cycleId, 1, stampContentVersion(lesson1), 'AVAILABLE', {
+    contentVersion: LESSON_CONTENT_VERSION,
+  });
   await r.activateCycle(cycleId);
 
   // ── ۳. بقیه در پس‌زمینه ──────────────────────────────────────────
@@ -3594,7 +3614,11 @@ async function ensureLearningMap(
 
   if (env) {
     // S0 — ایجاد roadmaps/plan_nodes اتفاقاً یکبار است (ایندکس یکتا).
-  await ensurePlan(r, user.id, map, { dailyMinutes: user.daily_minutes ?? 15 }).catch((err) => {
+  const prefsForPlan = await r.getUserPrefs(user.id).catch(() => null);
+  await ensurePlan(r, user.id, map, {
+    dailyMinutes: user.daily_minutes ?? 15,
+    ageGroup: prefsForPlan?.ageGroup ?? null,
+  }).catch((err) => {
     console.warn(`[curriculum] ensurePlan skipped: ${err instanceof Error ? err.message : String(err)}`);
   });
   }
@@ -3615,7 +3639,11 @@ async function ensureRoadmap(
 ): Promise<Awaited<ReturnType<ContentRepository['getCurrentRoadmap']>>> {
   const existing = await r.getCurrentRoadmap(userId);
   if (existing && parseOutline(existing.endpoint)) return existing;
-  await ensurePlan(r, userId, map).catch(() => undefined);
+  const prefs = await r.getUserPrefs(userId).catch(() => null);
+  await ensurePlan(r, userId, map, {
+    dailyMinutes: prefs?.dailyMinutes ?? null,
+    ageGroup: prefs?.ageGroup ?? null,
+  }).catch(() => undefined);
   return r.getCurrentRoadmap(userId);
 }
 
@@ -4089,7 +4117,9 @@ async function generateLessonJob(
   });
   if (!lesson) return false;
   // روزهای بعدی LOCKED می‌مانند؛ منطق باز شدن روزها جداست
-  await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson), 'LOCKED');
+  await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson), 'LOCKED', {
+    contentVersion: LESSON_CONTENT_VERSION,
+  });
   void env;
   return true;
 }
@@ -4512,6 +4542,7 @@ export async function handleUpdateProfile(
 
         await ensurePlan(r, user.id, revised, {
           dailyMinutes: effective.dailyMinutes ?? 15,
+          ageGroup: effective.ageGroup ?? null,
           version: (oldRoadmap?.version ?? 0) + 1,
         }).catch((err) => {
           console.warn(

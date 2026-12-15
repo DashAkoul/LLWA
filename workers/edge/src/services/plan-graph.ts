@@ -647,12 +647,24 @@ export async function ensurePlan(
   r: ContentRepository,
   userId: string,
   map: LearningMap,
-  opts: { dailyMinutes?: number | null; version?: number } = {}
+  opts: {
+    dailyMinutes?: number | null;
+    version?: number;
+    /** گروه سنی کاربر — فرض برآورد */
+    ageGroup?: string | null;
+  } = {}
 ): Promise<RoadmapRow> {
   assertValidMap(map);
 
   const dailyMinutes = Math.max(1, Math.round(opts.dailyMinutes ?? 15));
   const outline = buildOutline(map);
+  /** قالب مسیر = هدف یادگیری؛ در roadmaps.template_id ذخیره می‌شود */
+  const templateId = String(map.goal ?? 'DAILY').toLowerCase();
+  const estimateExtras = [
+    `template:${templateId}`,
+    opts.ageGroup ? `ageGroup:${opts.ageGroup}` : null,
+    map.uiLanguage ? `uiLanguage:${map.uiLanguage}` : null,
+  ];
   const existing = await r.getCurrentRoadmap(userId);
 
   let roadmap = existing;
@@ -678,9 +690,11 @@ export async function ensurePlan(
           totalCycles: outline.totalCycles,
           dailyMinutes,
           level: map.calibration?.estimated ?? null,
+          extras: estimateExtras,
         }),
       } as Record<string, unknown>,
       version: opts.version,
+      templateId,
     });
   } else if (!parseOutline(roadmap.endpoint)) {
     /**
