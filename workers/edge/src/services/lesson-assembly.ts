@@ -67,6 +67,28 @@ export function toDrillItem(entry: LibraryEntry, distractors: readonly string[])
  * مونتاژ یک روز. `null` یعنی محتوای کافی نیست — فراخواننده نباید درس ناقص
  * منتشر کند؛ آیتم ناقص حذف میشود و تنها اگر هیچ آیتمی نماند کل روز شکست میخورد.
  */
+/**
+ * ردیف‌های `getPublishedVariantsForItems` (`{itemId, version, payload}`) را به
+ * نقشهٔ کد → payload تبدیل می‌کند.
+ *
+ * ⚠️ چرا لازم است: `assembleLessonFromLibrary` خودِ payload را می‌خواند
+ * (`meaningFa`, `examples`). اگر ردیف کامل پاس داده شود، این کلیدها در
+ * `row.payload` گم می‌شوند، هر آیتم بی‌معنی می‌ماند و مونتاژ همیشه `null`
+ * برمی‌گرداند — مسیر قطعی بی‌صدا به AI برمی‌گشت.
+ */
+export function unwrapVariantPayloads(
+  rows: Readonly<Record<string, { payload?: unknown }>>
+): Record<string, Payload> {
+  const out: Record<string, Payload> = {};
+  for (const [code, row] of Object.entries(rows)) {
+    const payload = row?.payload;
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      out[code] = payload as Payload;
+    }
+  }
+  return out;
+}
+
 export function assembleLessonFromLibrary(
   day: SkeletonDay,
   variants: Readonly<Record<string, Payload>>,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { assembleLessonFromLibrary, termFromStableCode } from '../lesson-assembly';
+import {
+  assembleLessonFromLibrary,
+  termFromStableCode,
+  unwrapVariantPayloads,
+} from '../lesson-assembly';
 import type { SkeletonDay } from '../plan-graph';
 
 const day: SkeletonDay = {
@@ -46,5 +50,33 @@ describe('library lesson assembly (S4)', () => {
       'روز اول'
     );
     expect(lesson).toBeNull();
+  });
+
+  /**
+   * رگرسیون: `getPublishedVariantsForItems` ردیف `{itemId, version, payload}`
+   * می‌دهد نه خود payload. بدون باز کردن، مونتاژ همیشه null می‌شد و مسیر
+   * قطعی در سکوت به AI برمی‌گشت.
+   */
+  it('unwraps repository variant rows before assembling', () => {
+    const wrapped = Object.fromEntries(
+      Object.entries(variants).map(([code, payload], i) => [
+        code,
+        { itemId: `id-${i}`, version: 1, payload },
+      ])
+    );
+    expect(assembleLessonFromLibrary(day, wrapped as never, 'روز اول')).toBeNull();
+    const lesson = assembleLessonFromLibrary(day, unwrapVariantPayloads(wrapped), 'روز اول');
+    expect(lesson).not.toBeNull();
+    expect(lesson!.part1.items).toHaveLength(2);
+  });
+
+  it('drops malformed rows while unwrapping', () => {
+    expect(
+      unwrapVariantPayloads({
+        'en:a:1:1': { payload: { meaningFa: 'x' } },
+        'en:b:1:1': { payload: null },
+        'en:c:1:1': { payload: ['not', 'an', 'object'] as never },
+      })
+    ).toEqual({ 'en:a:1:1': { meaningFa: 'x' } });
   });
 });

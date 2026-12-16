@@ -94,7 +94,11 @@ import {
   type OutlineStep,
   type RoadmapOutline,
 } from '../services/plan-graph';
-import { assembleLessonFromLibrary, termFromStableCode } from '../services/lesson-assembly';
+import {
+  assembleLessonFromLibrary,
+  termFromStableCode,
+  unwrapVariantPayloads,
+} from '../services/lesson-assembly';
 import { resolveCycleCriteria } from '../services/cycle-items';
 
 /** فلگ سمت سرور — پیشفرض خاموش؛ خاموش یعنی مسیر قدیمی دستنخورده. */
@@ -2566,7 +2570,8 @@ async function runCurriculumCycleGeneration(
       ...skeleton.days.flatMap((d) => d.reviewCodes),
     ]),
   ];
-  const variants = await r.getPublishedVariantsForItems(codes, user.target_language);
+  const variantRows = await r.getPublishedVariantsForItems(codes, user.target_language);
+  const variants = unwrapVariantPayloads(variantRows);
   const titleUi = skeleton.days[0]?.transferPrompt ? 'چرخهٔ انتقال' : 'چرخهٔ یادگیری';
   const outline: CycleOutline = {
     title: `Curriculum cycle ${generating.cycle_number}`,
@@ -2838,6 +2843,16 @@ export async function runCycleGeneration(
   const generating = await r.getGeneratingCycle(userId);
   srLog('after getGeneratingCycle');
   if (!generating || generating.cycle_number !== cycleNumber) {
+    /**
+     * ⚠️ idempotent: مسیر قطعی (فلگ روشن) کل چرخه — هر ۷ روز — را در همان
+     * گام اول می‌سازد و فعال می‌کند. گام بعدی workflow («درس روز ۱») دیگر
+     * چرخهٔ GENERATING نمی‌بیند؛ باید «قبلاً انجام شده» را موفق حساب کند،
+     * وگرنه workflow بی‌دلیل retry می‌کند و شکست‌خورده گزارش می‌شود.
+     */
+    const latest = await r.getLatestCycle(userId);
+    if (latest && latest.cycle_number === cycleNumber && latest.status !== 'FAILED') {
+      return { ok: true };
+    }
     return { ok: false, error: 'no matching GENERATING cycle' };
   }
 
