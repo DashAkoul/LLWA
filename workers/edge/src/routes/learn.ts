@@ -2573,10 +2573,23 @@ async function runCurriculumCycleGeneration(
   const variantRows = await r.getPublishedVariantsForItems(codes, user.target_language);
   const variants = unwrapVariantPayloads(variantRows);
   const titleUi = skeleton.days[0]?.transferPrompt ? 'چرخهٔ انتقال' : 'چرخهٔ یادگیری';
+  /**
+   * عنوان/فوکوس چرخه از طرح مسیر («چه چیزی در این ۷ روز؟») — نه عنوان
+   * خنثی «Curriculum cycle N». همان منبعی که مسیر AI هم بعد از تولید از آن
+   * عنوان می‌گیرد (`resolveCyclePlan`).
+   */
+  const planInfo = await resolveCyclePlan(
+    r,
+    user.id,
+    cycleId,
+    generating.cycle_number,
+    map
+  ).catch(() => null);
+  const planCycle = planInfo?.cyclePlan ?? null;
   const outline: CycleOutline = {
-    title: `Curriculum cycle ${generating.cycle_number}`,
-    titleUi,
-    focusSummary: `${kind} · ${step.id}`,
+    title: planCycle?.title ?? `Curriculum cycle ${generating.cycle_number}`,
+    titleUi: planCycle?.titleUi ?? titleUi,
+    focusSummary: planCycle?.focusUi ?? `${kind} · ${step.id}`,
     days: skeleton.days.map((d) => ({
       dayNumber: d.dayNumber,
       title: `Day ${d.dayNumber}`,
@@ -2639,13 +2652,21 @@ async function runCurriculumCycleGeneration(
     input,
   });
 
+  /**
+   * ⚠️ فقط روز ۱ «باز» است؛ روزهای ۲..۷ قفل می‌مانند تا منطق باز شدن
+   * (۰۵:۰۰ محلی) خودش بازشان کند. قبلاً هر هفت روز AVAILABLE می‌شدند و
+   * کاربر می‌توانست کل چرخه را در یک نشست بخورد.
+   */
   for (const { day, lesson } of assembled) {
-    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson!), 'AVAILABLE', {
+    const status: 'LOCKED' | 'AVAILABLE' = day.dayNumber === 1 ? 'AVAILABLE' : 'LOCKED';
+    await r.fillLessonContent(cycleId, day.dayNumber, stampContentVersion(lesson!), status, {
       contentVersion: LESSON_CONTENT_VERSION,
     });
   }
 
   await r.activateCycle(cycleId);
+  // ماشین حالت ۶ حالته: چرخهٔ تازه‌فعال‌شده در وضعیت «active» است
+  await r.setCycleState(cycleId, 'active').catch(() => undefined);
   return { ok: true };
 }
 
