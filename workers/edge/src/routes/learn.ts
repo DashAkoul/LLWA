@@ -100,6 +100,10 @@ import {
   unwrapVariantPayloads,
 } from '../services/lesson-assembly';
 import { resolveCycleCriteria } from '../services/cycle-items';
+import {
+  reviseSkeletonForWeakItems,
+  weakTermsFromAnswers,
+} from '../services/cycle-revision';
 
 /** فلگ سمت سرور — پیشفرض خاموش؛ خاموش یعنی مسیر قدیمی دستنخورده. */
 const CURRICULUM_FLAG = 'curriculum_plan_nodes';
@@ -2549,6 +2553,46 @@ async function runCurriculumCycleGeneration(
         fallback: true,
         error: 'curriculum skeleton is empty; falling back to AI generation',
       };
+    }
+
+    /**
+     * ⚠️ بازبینی درس‌های ۲+ بر پایهٔ شواهد چرخهٔ قبل (ارزیابی روز ۶):
+     * آیتم‌های اشتباه‌خوردهٔ چرخهٔ قبل به ابتدای مرور روزهای آموزشی ۲..۵
+     * اضافه می‌شوند. در مسیر AI این سیگنال از طریق `previousCycleSummary`
+     * به پرامپت می‌رفت، ولی مسیر قطعی هیچ مصرف‌کننده‌ای برایش نداشت.
+     * پیش از `linkCycleToNode` انجام می‌شود تا اسکلت ذخیره‌شده همان بازبینی‌شده باشد.
+     */
+    if (generating.cycle_number > 1) {
+      const prev = await r
+        .getCycleByNumber(user.id, generating.cycle_number - 1)
+        .catch(() => null);
+      if (prev) {
+        const prevTelemetry = await r.getTelemetryForCycle(prev.id).catch(() => []);
+        const weakTerms = weakTermsFromAnswers(prevTelemetry);
+        /**
+         * ⚠️ کد آیتم ضعیف باید از اسکلت **چرخهٔ قبل** ترجمه شود، نه از
+         * پنجرهٔ آیتم‌های همین چرخه: آیتم‌های چرخهٔ قبل در پنجرهٔ چرخهٔ بعد
+         * نیستند و `codeByTerm` آن‌ها را پیدا نمی‌کرد.
+         */
+        const prevSkeleton = parseSkeleton(prev.skeleton);
+        const prevCodeByTerm = new Map<string, string>();
+        for (const code of [
+          ...(prevSkeleton?.itemOrder ?? []),
+          ...(prevSkeleton?.days ?? []).flatMap((d) => [...d.itemCodes, ...d.reviewCodes]),
+        ]) {
+          const term = termFromStableCode(code);
+          if (term && !prevCodeByTerm.has(term)) prevCodeByTerm.set(term, code);
+        }
+        const signals = weakTerms
+          .map((w) => ({
+            code: prevCodeByTerm.get(w.term) ?? codeByTerm.get(w.term) ?? '',
+            misses: w.misses,
+          }))
+          .filter((s) => s.code);
+        if (signals.length > 0) {
+          skeleton = reviseSkeletonForWeakItems(skeleton, signals);
+        }
+      }
     }
 
     await r.linkCycleToNode({

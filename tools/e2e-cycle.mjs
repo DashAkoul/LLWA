@@ -118,6 +118,9 @@ async function main() {
   let sawDraftAfterDay5 = false;
   let sawEvaluationAfterDay6 = null;
   let finalComplete = null;
+  /** واژه‌هایی که عمداً غلط می‌زنیم تا مسیر «بازبینی چرخهٔ بعد» را بسنجیم */
+  const weakTerms = [];
+  const WRONG_PER_DAY = { 4: 2, 5: 2 };
 
   for (let day = 1; day <= 7; day += 1) {
     home = await api('home', { token });
@@ -134,12 +137,17 @@ async function main() {
     }
 
     const items = cur.part1?.items ?? [];
-    const answers = items.map((it) => ({
-      itemId: `en:${it.term}:1:1`,
-      isCorrect: true,
-      responseMs: 1200,
-      linkedTerm: it.term,
-    }));
+    const wrongCount = WRONG_PER_DAY[day] ?? 0;
+    const answers = items.map((it, index) => {
+      const isCorrect = index >= wrongCount;
+      if (!isCorrect) weakTerms.push(it.term);
+      return {
+        itemId: `en:${it.term}:1:1`,
+        isCorrect,
+        responseMs: 1200,
+        linkedTerm: it.term,
+      };
+    });
     const done = await api('complete-lesson', {
       method: 'POST',
       token,
@@ -219,6 +227,22 @@ async function main() {
       'cycle 2 unlocks only day 1',
       lessons2.filter((l) => l.status === 'AVAILABLE').length === 1,
       lessons2.map((l) => l.status[0]).join('')
+    );
+
+    // ── ۴. بازبینی درس‌های ۲+ بر پایهٔ ارزیابی روز ۶ ────────────────
+    const [c2row] = await db(`cycles?id=eq.${cycle2.id}&select=skeleton`);
+    const termOf = (code) => String(code).split(':')[1] ?? '';
+    const reviewTerms = (dayNumber) =>
+      (c2row.skeleton.days.find((d) => d.dayNumber === dayNumber)?.reviewCodes ?? []).map(termOf);
+    const day1Reviews = reviewTerms(1);
+    const revisedDays = [2, 3, 4, 5].flatMap(reviewTerms);
+    const revisedSet = new Set(revisedDays);
+    const uniqueWeak = [...new Set(weakTerms)];
+    check('day 1 of cycle 2 is not revised', day1Reviews.length === 0, day1Reviews.join(','));
+    check(
+      'weak items from cycle 1 are revised in lessons 2..5 of cycle 2',
+      uniqueWeak.length > 0 && uniqueWeak.every((t) => revisedSet.has(t)),
+      `weak=[${uniqueWeak.join(',')}] revised=[${revisedDays.join(',')}]`
     );
   }
 

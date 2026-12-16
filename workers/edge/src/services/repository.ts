@@ -634,6 +634,16 @@ export class ContentRepository {
     return (rows as CycleRow[])[0] ?? null;
   }
 
+  async getCycleByNumber(userId: string, cycleNumber: number): Promise<CycleRow | null> {
+    const rows = await this.db.select<CycleRow>('cycles', {
+      user_id: `eq.${userId}`,
+      cycle_number: `eq.${cycleNumber}`,
+      select: '*',
+      limit: '1',
+    });
+    return (rows as CycleRow[])[0] ?? null;
+  }
+
   async getCycleById(cycleId: string): Promise<CycleRow | null> {
     try {
       const row = await this.db.select<CycleRow>(
