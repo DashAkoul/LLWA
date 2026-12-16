@@ -71,6 +71,22 @@ export default function AuthMethods() {
         اعمال می‌شوند (اپ در هر بار بازکردن صفحهٔ ورود، تنظیمات را می‌گیرد).
       </div>
 
+      {rows.length > 0 ? (
+        <div className="card" style={{ padding: '10px 14px' }}>
+          <strong>روش‌های فعال در اپ:</strong>{' '}
+          {rows.filter((r) => r.activeInApp).length === 0
+            ? 'هیچ‌کدام — کاربر نمی‌تواند وارد شود!'
+            : rows
+                .filter((r) => r.activeInApp)
+                .map((r) => r.label)
+                .join('، ')}
+          <div className="hint" style={{ marginTop: 4 }}>
+            ورود با ایمیل به سرویس بیرونی وابسته نیست و به‌محض روشن‌بودن در اپ دیده
+            می‌شود. ورود با گوگل تا وقتی Web Client ID ذخیره نشده «در اپ دیده نمی‌شود».
+          </div>
+        </div>
+      ) : null}
+
       {loading ? (
         <div className="card">
           <div className="empty">در حال بارگذاری…</div>

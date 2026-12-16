@@ -94,6 +94,15 @@ interface AuthContextValue {
   offline: boolean;
   /** true یعنی نشست ساخته شد؛ false یعنی انصراف یا خطا. */
   signIn: (method?: string) => Promise<boolean>;
+  /**
+   * ورود/ثبت‌نام با ایمیل و رمز عبور.
+   * mode='register' حساب می‌سازد، mode='login' وارد حساب موجود می‌شود.
+   */
+  signInWithEmail: (
+    email: string,
+    password: string,
+    mode: 'login' | 'register'
+  ) => Promise<boolean>;
   signOut: () => Promise<void>;
   /** پس از تغییر پروفایل/آنبوردینگ، کاربر را تازه می‌کند */
   refreshUser: () => Promise<void>;
@@ -114,21 +123,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * ساخته نمیشود.
    */
   const lastMethodRef = useRef<string>(DEMO_MODE ? 'demo' : 'google');
+  /**
+   * تنظیمات گوگل در زمان اجرا.
+   *
+   * ⚠️ قبلاً `webClientId` فقط از `.env` بیلد می‌آمد؛ APK ساخته‌شده در CI
+   * هیچ .env ندارد و ورود گوگل همیشه «پیکربندی نشده» بود. حالا ادمین
+   * شناسه‌ها را در پنل وارد می‌کند و اپ از `auth-config` می‌خواند. env فقط
+   * پشتیبان است.
+   */
+  const googleCredsRef = useRef<{ webClientId: string; iosClientId: string }>({
+    webClientId: WEB_CLIENT_ID,
+    iosClientId: IOS_CLIENT_ID,
+  });
+  const [googleReady, setGoogleReady] = useState<boolean>(Boolean(WEB_CLIENT_ID));
 
-  const configured = DEMO_MODE || Boolean(WEB_CLIENT_ID);
+  const configured = DEMO_MODE || googleReady;
 
-  // ── پیکربندی کتابخانه (یک‌بار) ──────────────────────────────────
+  // ── خواندن تنظیمات ورود از سرور (یک‌بار) ──────────────────────────
   useEffect(() => {
-    if (!configured || DEMO_MODE) return;
+    let alive = true;
+    api
+      .authConfig()
+      .then((res) => {
+        if (!alive) return;
+        const g = res.methods?.find((m) => m.key === 'google');
+        if (!g) return;
+        const webClientId = g.settings?.webClientId?.trim() || WEB_CLIENT_ID;
+        const iosClientId = g.settings?.iosClientId?.trim() || IOS_CLIENT_ID;
+        if (webClientId) {
+          googleCredsRef.current = { webClientId, iosClientId };
+          setGoogleReady(true);
+        }
+      })
+      .catch(() => {
+        /* آفلاین — همان env پشتیبان می‌ماند */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** پیکربندی کتابخانهٔ گوگل با شناسه‌های تازه‌ترین تنظیمات */
+  const configureGoogle = useCallback(() => {
+    const creds = googleCredsRef.current;
+    if (!creds.webClientId) return false;
     GoogleSignin.configure({
-      webClientId: WEB_CLIENT_ID,
-      iosClientId: IOS_CLIENT_ID || undefined,
+      webClientId: creds.webClientId,
+      iosClientId: creds.iosClientId || undefined,
       offlineAccess: false,
       // ⚠️ اگر true باشد، کاربر هر بار باید انتخاب کند؛ برای اپ آموزشی
       // تجربهٔ روان‌تر بهتر است
       forceCodeForRefreshToken: false,
     });
-  }, [configured]);
+    return true;
+  }, []);
 
   /**
    * ورود با روش انتخابشده و تبادل توکن (گوگل یا آزمایشی).
@@ -150,7 +198,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { token: session.token, user: session.user };
       }
 
-      if (!WEB_CLIENT_ID) {
+      // کاربر ایمیل/رمز برای re-auth بی‌صدا رمز را ذخیره نمی‌کنیم → null
+      if (method === 'email') {
+        return null;
+      }
+
+      if (!configureGoogle()) {
         setError('GOOGLE_CLIENT_ID_MISSING');
         return null;
       }
@@ -186,6 +239,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await saveToken(session.token);
       setError(null);
       return { token: session.token, user: session.user };
+    },
+    [configureGoogle]
+  );
+
+  // ── ورود/ثبت‌نام با ایمیل و رمز ─────────────────────────────────
+  const signInWithEmail = useCallback(
+    async (email: string, password: string, mode: 'login' | 'register'): Promise<boolean> => {
+      const normalized = email.trim().toLowerCase();
+      lastMethodRef.current = 'email';
+      setError(null);
+      setStatus('loading');
+      try {
+        const session =
+          mode === 'register'
+            ? await api.authEmailRegister(normalized, password)
+            : await api.authEmailLogin(normalized, password);
+        await saveToken(session.token);
+        setUserState(session.user);
+        cacheProfile(session.user);
+        setOffline(false);
+        setStatus(session.user.onboardingDone ? 'signed-in' : 'needs-onboarding');
+        return true;
+      } catch (err) {
+        handleAuthError(err, setError, setStatus);
+        return false;
+      }
     },
     []
   );
@@ -372,11 +451,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       configured,
       offline,
       signIn,
+      signInWithEmail,
       signOut,
       refreshUser,
       setUser,
     }),
-    [status, user, error, configured, offline, signIn, signOut, refreshUser, setUser]
+    [status, user, error, configured, offline, signIn, signInWithEmail, signOut, refreshUser, setUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

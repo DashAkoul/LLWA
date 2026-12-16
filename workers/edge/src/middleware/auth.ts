@@ -38,6 +38,8 @@ function routeClassForAction(action: string): RouteClass {
     case 'auth-google':
     case 'auth-demo':
     case 'auth-admin':
+    case 'auth-email-register':
+    case 'auth-email-login':
     case 'auth-config':
     case 'health':
     case 'plans':

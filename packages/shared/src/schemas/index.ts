@@ -458,6 +458,38 @@ export const adminAuthRequestSchema = z.object({
   password: z.string().min(4).max(200),
 });
 
+/**
+ * ورود/ثبت‌نام با ایمیل و رمز عبور.
+ *
+ * ایمیل همیشه trim و lowercase می‌شود تا «Ali@X.com» و «ali@x.com» یک حساب
+ * باشند (ستون `email` در DB از نوع citext است، ولی نرمال‌سازی سمت کلاینت
+ * جلوی ساخت ردیف تکراری با فاصله/حروف بزرگ را می‌گیرد).
+ */
+export const EMAIL_PASSWORD_MIN_LENGTH = 8;
+
+const emailAddressSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email()
+  .max(254);
+
+export const emailAuthRegisterSchema = z.object({
+  email: emailAddressSchema,
+  password: z
+    .string()
+    .min(EMAIL_PASSWORD_MIN_LENGTH, `password must be at least ${EMAIL_PASSWORD_MIN_LENGTH} characters`)
+    .max(200),
+  /** زبان رابط — اگر نفرستند پیش‌فرض فارسی است */
+  uiLanguage: uiLanguageSchema.optional(),
+});
+
+export const emailAuthLoginSchema = z.object({
+  email: emailAddressSchema,
+  // در ورود حداقل طول را چک نمی‌کنیم تا پیام خطا وجود حساب را لو ندهد
+  password: z.string().min(1).max(200),
+});
+
 export const onboardingRequestSchema = z.object({
   uiLanguage: uiLanguageSchema,
   targetLanguage: targetLanguageSchema,

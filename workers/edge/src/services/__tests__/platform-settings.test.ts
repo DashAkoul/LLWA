@@ -36,14 +36,16 @@ describe('publicAuthMethods', () => {
     const { repo } = fakeRepo();
     const result = await publicAuthMethods(demoEnv, repo);
     // ⚠️ رگرسیون: قبلاً این‌جا `[]` برمی‌گشت و اپ بدون هیچ دکمهٔ ورود باز می‌شد.
-    expect(result.methods.map((m) => m.key)).toEqual(['demo']);
+    // ایمیل از مهاجرت 0026 پیش‌فرض روشن است، پس کنار دمو می‌آید.
+    expect(result.methods.map((m) => m.key)).toEqual(['email', 'demo']);
     expect(result.demoMode).toBe(true);
   });
 
-  it('returns nothing when demo mode is off and no provider is configured', async () => {
+  it('returns email by default when demo mode is off and no provider is configured', async () => {
     const { repo } = fakeRepo();
     const result = await publicAuthMethods(prodEnv, repo);
-    expect(result.methods).toEqual([]);
+    // ایمیل به سرویس بیرونی وابسته نیست، پس روی نصب تازه پیش‌فرض روشن است
+    expect(result.methods.map((m) => m.key)).toEqual(['email']);
     expect(result.demoMode).toBe(false);
   });
 
@@ -51,12 +53,30 @@ describe('publicAuthMethods', () => {
     const { repo } = fakeRepo();
     const env = { DEMO_MODE: 'false', GOOGLE_CLIENT_IDS: 'abc.apps.googleusercontent.com' } as Env;
     const result = await publicAuthMethods(env, repo);
-    expect(result.methods.map((m) => m.key)).toEqual(['google']);
+    expect(result.methods.map((m) => m.key)).toEqual(['google', 'email']);
+    const google = result.methods.find((m) => m.key === 'google')!;
+    // اپ موبایل webClientId را از همین پاسخ می‌گیرد
+    expect(google.settings?.webClientId).toBe('abc.apps.googleusercontent.com');
+  });
+
+  it('exposes google when the admin saved a webClientId in the panel', async () => {
+    const { repo } = fakeRepo({
+      auth_methods: {
+        google: {
+          enabled: true,
+          settings: { webClientId: 'panel.apps.googleusercontent.com' },
+        },
+      },
+    });
+    const result = await publicAuthMethods(prodEnv, repo);
+    const google = result.methods.find((m) => m.key === 'google');
+    expect(google).toBeTruthy();
+    expect(google!.settings?.webClientId).toBe('panel.apps.googleusercontent.com');
   });
 
   it('respects an explicit disable stored in the database', async () => {
     const { repo } = fakeRepo({
-      auth_methods: { demo: { enabled: false, settings: {} } },
+      auth_methods: { demo: { enabled: false, settings: {} }, email: { enabled: false, settings: {} } },
     });
     const result = await publicAuthMethods(demoEnv, repo);
     expect(result.methods).toEqual([]);
@@ -64,10 +84,16 @@ describe('publicAuthMethods', () => {
 
   it('hides methods whose backend is not implemented', async () => {
     const { repo } = fakeRepo({
-      auth_methods: { email: { enabled: true, settings: {} } },
+      auth_methods: { apple: { enabled: true, settings: {} } },
     });
     const result = await publicAuthMethods(demoEnv, repo);
-    expect(result.methods.map((m) => m.key)).not.toContain('email');
+    expect(result.methods.map((m) => m.key)).not.toContain('apple');
+  });
+
+  it('exposes email with an implemented backend when enabled', async () => {
+    const { repo } = fakeRepo();
+    const result = await publicAuthMethods(prodEnv, repo);
+    expect(result.methods.map((m) => m.key)).toContain('email');
   });
 });
 

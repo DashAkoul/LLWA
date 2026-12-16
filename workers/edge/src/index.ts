@@ -21,6 +21,8 @@ import {
   handleAuthGoogle,
   handleAuthDemo,
   handleAuthAdmin,
+  handleAuthEmailRegister,
+  handleAuthEmailLogin,
   handleMe,
   handleHealth,
 } from './routes/auth';
@@ -415,6 +417,10 @@ async function dispatch(
       return handleAuthDemo(request, context);
     case 'auth-admin':
       return handleAuthAdmin(request, context);
+    case 'auth-email-register':
+      return handleAuthEmailRegister(request, context);
+    case 'auth-email-login':
+      return handleAuthEmailLogin(request, context);
     case 'me':
       return handleMe(request, context);
     case 'health':

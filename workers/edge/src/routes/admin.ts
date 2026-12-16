@@ -34,11 +34,16 @@ export async function handleAdminUsers(
   const limit = clampInt(url.searchParams.get('limit'), 1, 100, 25);
   const offset = clampInt(url.searchParams.get('offset'), 0, 100_000, 0);
   const search = url.searchParams.get('q') ?? undefined;
+  // فیلتر مسیر ورود: GOOGLE | EMAIL | TELEGRAM (خالی = همه)
+  const providerRaw = (url.searchParams.get('provider') ?? '').trim().toUpperCase();
+  const provider = ['GOOGLE', 'EMAIL', 'TELEGRAM'].includes(providerRaw)
+    ? providerRaw
+    : undefined;
 
   const r = repo(env);
-  const users = await r.listUsersForAdmin(limit, offset, search);
+  const users = await r.listUsersForAdmin(limit, offset, search, provider);
 
-  return jsonSuccess({ users, limit, offset }, requestId, env);
+  return jsonSuccess({ users, limit, offset, provider: provider ?? null }, requestId, env);
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -76,6 +81,9 @@ export async function handleAdminUserDetail(
       user: {
         id: user.id,
         email: user.email ?? null,
+        authProvider: user.auth_provider ?? 'GOOGLE',
+        /** رمز عبور دارد؟ (هش هیچ‌وقت برگردانده نمی‌شود) */
+        hasPassword: Boolean(user.password_hash),
         firstName: user.first_name,
         lastName: user.last_name,
         username: user.username,

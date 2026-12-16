@@ -48,7 +48,9 @@ export interface UserRow {
   /** شناسهٔ گوگل (sub) — یکتا */
   google_sub?: string | null;
   email?: string | null;
-  auth_provider?: 'GOOGLE' | 'TELEGRAM' | null;
+  auth_provider?: 'GOOGLE' | 'TELEGRAM' | 'EMAIL' | null;
+  /** هش PBKDF2 — فقط برای کاربران ایمیل (مهاجرت 0026). هرگز به کلاینت نمی‌رود */
+  password_hash?: string | null;
   username: string | null;
   first_name: string | null;
   last_name: string | null;
@@ -249,6 +251,12 @@ export class ContentRepository {
         google_sub: input.sub,
         email: input.email,
         auth_provider: 'GOOGLE',
+        /**
+         * ⚠️ اگر این ایمیل قبلاً با رمز عبور ثبت شده بود، گوگل مالکیت ایمیل را
+         * اثبات کرده است؛ رمز ثبت‌نام‌شده (که ایمیلش هرگز تأیید نشده) پاک
+         * می‌شود تا کسی که با ایمیل دیگری ثبت‌نام کرده نتواند وارد حساب شود.
+         */
+        password_hash: null,
         first_name: input.firstName,
         last_name: input.lastName ?? null,
         photo_url: input.photoUrl ?? null,
@@ -279,6 +287,35 @@ export class ContentRepository {
       onboarding_done: false,
     });
 
+    return created as UserRow;
+  }
+
+  /**
+   * ساخت کاربر جدید با ایمیل و رمز عبور (مهاجرت 0026).
+   *
+   * کاربر ایمیلی `google_sub` ندارد؛ هویتش `email` است. زبان رابط را کاربر
+   * (یا کلاینت) انتخاب کرده، پس `language_source = 'MANUAL'` تا ورود بعدی
+   * با گوگل آن را بازنویسی نکند.
+   */
+  async createUserWithEmail(input: {
+    email: string;
+    passwordHash: string;
+    firstName: string;
+    uiLanguage: string;
+  }): Promise<UserRow> {
+    const created = await this.db.insert<UserRow>('users', {
+      google_sub: null,
+      email: input.email,
+      auth_provider: 'EMAIL',
+      password_hash: input.passwordHash,
+      first_name: input.firstName,
+      last_name: null,
+      photo_url: null,
+      ui_language: input.uiLanguage,
+      language_source: 'MANUAL',
+      skill_level: 'ZERO',
+      onboarding_done: false,
+    });
     return created as UserRow;
   }
 
@@ -1631,16 +1668,26 @@ export class ContentRepository {
 
   // ── ADMIN ────────────────────────────────────────────────────────
 
-  async listUsersForAdmin(limit: number, offset: number, search?: string): Promise<AdminUserSummary[]> {
+  async listUsersForAdmin(
+    limit: number,
+    offset: number,
+    search?: string,
+    provider?: string
+  ): Promise<AdminUserSummary[]> {
     const query: Record<string, string> = {
       order: 'created_at.desc',
       limit: String(limit),
       offset: String(offset),
-      select: 'id,email,first_name,last_name,username,ui_language,skill_level,streak_count,created_at',
+      select:
+        'id,email,first_name,last_name,username,ui_language,skill_level,streak_count,created_at,auth_provider',
     };
     if (search) {
       const term = search.replace(/[%,]/g, '');
       query.or = `(email.ilike.*${term}*,username.ilike.*${term}*,first_name.ilike.*${term}*)`;
+    }
+    if (provider) {
+      // فیلتر بر اساس مسیر ورود (GOOGLE / EMAIL / TELEGRAM)
+      query.auth_provider = `eq.${provider.toUpperCase()}`;
     }
 
     const rows = await this.db.select<UserRow>('users', query);
@@ -1653,6 +1700,7 @@ export class ContentRepository {
         return {
           id: u.id,
           email: u.email,
+          authProvider: u.auth_provider ?? 'GOOGLE',
           displayName: [u.first_name, u.last_name].filter(Boolean).join(' ') || '—',
           username: u.username,
           uiLanguage: u.ui_language ?? 'fa',
@@ -3083,7 +3131,7 @@ export function toUserProfile(
   return {
     id: user.id,
     email: user.email ?? null,
-    authProvider: (user.auth_provider ?? 'GOOGLE') as 'GOOGLE',
+    authProvider: (user.auth_provider ?? 'GOOGLE') as UserProfile['authProvider'],
     firstName: user.first_name,
     lastName: user.last_name,
     username: user.username,

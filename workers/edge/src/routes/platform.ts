@@ -46,10 +46,14 @@ export async function handleAuthConfig(
     const data = await publicAuthMethods(env, repoOf(env));
     return jsonSuccess(data, requestId, env);
   } catch {
-    // اگر DB در دسترس نبود، حداقل ورود گوگل/دمو را نشان بده تا اپ قفل نشود
+    // اگر DB در دسترس نبود، حداقل ورود ایمیل/گوگل/دمو را نشان بده تا اپ قفل نشود
+    const fallback: { key: string; label: string }[] = [
+      { key: 'email', label: 'ورود با ایمیل (رمز عبور)' },
+    ];
+    if (env.GOOGLE_CLIENT_IDS) fallback.push({ key: 'google', label: 'ورود با گوگل' });
     return jsonSuccess(
       {
-        methods: env.GOOGLE_CLIENT_IDS ? [{ key: 'google', label: 'ورود با گوگل' }] : [],
+        methods: fallback,
         demoMode: String(env.DEMO_MODE ?? 'false') === 'true',
       },
       requestId,

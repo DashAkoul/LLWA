@@ -270,6 +270,22 @@ export const api = {
       anonymous: true,
     }),
 
+  /** ثبت‌نام با ایمیل و رمز عبور */
+  authEmailRegister: (email: string, password: string, uiLanguage?: string) =>
+    callApi<AuthResponse>('auth-email-register', {
+      method: 'POST',
+      body: uiLanguage ? { email, password, uiLanguage } : { email, password },
+      anonymous: true,
+    }),
+
+  /** ورود با ایمیل و رمز عبور */
+  authEmailLogin: (email: string, password: string) =>
+    callApi<AuthResponse>('auth-email-login', {
+      method: 'POST',
+      body: { email, password },
+      anonymous: true,
+    }),
+
   me: () => callApi<{ user: UserProfile }>('me'),
 
   health: () => callApi<Record<string, unknown>>('health', { anonymous: true }),
@@ -278,10 +294,14 @@ export const api = {
    * روش‌های ورودِ فعال — از پنل ادمین.
    *
    * اپ فقط دکمه‌های همین فهرست را می‌سازد. روش خاموش‌شده اصلاً نمی‌آید، پس
-   * نیازی به فیلتر سمت کلاینت نیست.
+   * نیازی به فیلتر سمت کلاینت نیست. برای گوگل، `settings.webClientId` و
+   * `settings.iosClientId` هم برمی‌گردد تا بدون بیلد مجدد پیکربندی شود.
    */
   authConfig: () =>
-    callApi<{ methods: { key: string; label: string }[]; demoMode: boolean }>('auth-config', {
+    callApi<{
+      methods: { key: string; label: string; settings?: Record<string, string> }[];
+      demoMode: boolean;
+    }>('auth-config', {
       anonymous: true,
     }),
 

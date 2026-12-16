@@ -56,14 +56,35 @@ interface AuthMethodMeta {
 export const AUTH_METHOD_META: Record<AuthMethodKey, AuthMethodMeta> = {
   google: {
     label: 'ورود با گوگل',
-    description: 'Google Sign-In روی اپ موبایل؛ سرور امضای ID token را با JWKS گوگل بررسی می‌کند.',
+    description:
+      'Google Sign-In روی اپ موبایل؛ سرور امضای ID token را با JWKS گوگل بررسی می‌کند. ' +
+      'حداقل «Web Client ID» لازم است (از Google Cloud Console → Credentials → OAuth client).',
     implemented: true,
     fields: [
+      {
+        key: 'webClientId',
+        label: 'Web Client ID',
+        placeholder: '1234567890-xxxx.apps.googleusercontent.com',
+        hint:
+          'شناسهٔ کلاینت وب (نوع Web application). اپ موبایل همین را از auth-config می‌گیرد و ' +
+          'سرور هم آن را در فهرست audience های مجاز idToken می‌پذیرد.',
+      },
+      {
+        key: 'androidClientId',
+        label: 'Android Client ID (اختیاری)',
+        placeholder: '1234567890-yyyy.apps.googleusercontent.com',
+        hint: 'کلاینت اندروید با package `ir.infolange.llwa` و اثرانگشت SHA-1 کیستور انتشار.',
+      },
+      {
+        key: 'iosClientId',
+        label: 'iOS Client ID (اختیاری)',
+        placeholder: '1234567890-zzzz.apps.googleusercontent.com',
+        hint: 'کلاینت iOS؛ برای iOS تغییر app.json (iosUrlScheme) و بیلد مجدد لازم است.',
+      },
       {
         key: 'note',
         label: 'یادداشت',
         placeholder: 'مثلاً: کلاینت اصلی اندروید',
-        hint: 'شناسهٔ کلاینت‌ها در secret با نام GOOGLE_CLIENT_IDS روی Worker است.',
       },
     ],
   },
@@ -78,13 +99,17 @@ export const AUTH_METHOD_META: Record<AuthMethodKey, AuthMethodMeta> = {
     ],
   },
   email: {
-    label: 'ورود با ایمیل (کد یک‌بارمصرف)',
-    description: 'ارسال کد ۶ رقمی به ایمیل و تأیید آن.',
-    implemented: false,
+    label: 'ورود با ایمیل (رمز عبور)',
+    description:
+      'ثبت‌نام و ورود با ایمیل و رمز عبور. رمز با PBKDF2-SHA256 هش می‌شود و هرگز ' +
+      'به‌صورت خام ذخیره یا در پاسخ‌ها برگردانده نمی‌شود. حداقل طول رمز ۸ کاراکتر است.',
+    implemented: true,
     fields: [
-      { key: 'fromAddress', label: 'آدرس فرستنده', placeholder: 'no-reply@infolange.ir' },
-      { key: 'replyTo', label: 'Reply-To', placeholder: 'support@infolange.ir' },
-      { key: 'codeTtlMinutes', label: 'اعتبار کد (دقیقه)', placeholder: '10' },
+      {
+        key: 'note',
+        label: 'یادداشت',
+        placeholder: 'مثلاً: فعال برای همه کاربران',
+      },
     ],
   },
   phone: {
@@ -108,22 +133,54 @@ export const AUTH_METHOD_META: Record<AuthMethodKey, AuthMethodMeta> = {
 const AUTH_DEFAULTS: AuthMethodsMap = {
   google: { enabled: true, settings: {} },
   apple: { enabled: false, settings: {} },
-  email: { enabled: false, settings: {} },
+  email: { enabled: true, settings: {} },
   phone: { enabled: false, settings: {} },
   demo: { enabled: false, settings: {} },
 };
 
 const AUTH_KEYS = Object.keys(AUTH_DEFAULTS) as AuthMethodKey[];
 
+/**
+ * فهرست clientId های مجاز گوگل.
+ *
+ * دو منبع دارد: secret محیطی `GOOGLE_CLIENT_IDS` (با کاما جدا) و شناسه‌هایی
+ * که ادمین در پنل وارد کرده (`webClientId`/`androidClientId`/`iosClientId`).
+ * تکراری‌ها حذف می‌شوند تا idToken یک‌بار بررسی شود.
+ */
+export function googleClientIdsFrom(
+  env: Env,
+  settings?: Record<string, string>
+): string[] {
+  const raw = [
+    ...(env.GOOGLE_CLIENT_IDS ?? '').split(','),
+    settings?.webClientId ?? '',
+    settings?.androidClientId ?? '',
+    settings?.iosClientId ?? '',
+  ];
+  const out: string[] = [];
+  for (const part of raw) {
+    const id = part.trim();
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
 /** آیا این روش از نظر زیرساخت قابل استفاده است؟ */
-export function isAuthMethodAvailable(env: Env, key: AuthMethodKey): boolean {
+export function isAuthMethodAvailable(
+  env: Env,
+  key: AuthMethodKey,
+  settings?: Record<string, string>
+): boolean {
   switch (key) {
     case 'google':
-      return Boolean(env.GOOGLE_CLIENT_IDS);
+      return googleClientIdsFrom(env, settings).length > 0;
+    case 'email':
+      // بک‌اند ایمیل به سرویس بیرونی وابسته نیست (هش محلی + جدول users)
+      return true;
     case 'demo':
       return String(env.DEMO_MODE ?? 'false') === 'true';
     default:
-      // Apple / ایمیل / موبایل: بک‌اند پیاده نشده
+      // Apple / موبایل: بک‌اند پیاده نشده
       return false;
   }
 }
@@ -179,7 +236,7 @@ export async function adminAuthMethods(
   const current = await getAuthMethods(r, env);
   return AUTH_KEYS.map((key) => {
     const meta = AUTH_METHOD_META[key];
-    const available = isAuthMethodAvailable(env, key);
+    const available = isAuthMethodAvailable(env, key, current[key].settings);
     return {
       key,
       label: meta.label,
@@ -195,12 +252,35 @@ export async function adminAuthMethods(
   });
 }
 
-/** نسخهٔ عمومی برای اپ: فقط روش‌هایی که هم روشن‌اند هم کار می‌کنند */
+/**
+ * نسخهٔ عمومی برای اپ: فقط روش‌هایی که هم روشن‌اند هم کار می‌کنند.
+ *
+ * برای گوگل، `settings.webClientId` و `settings.iosClientId` هم برمی‌گردد تا
+ * اپ بدون بیلد مجدد (و بدون .env) بتواند GoogleSignin را در زمان اجرا
+ * پیکربندی کند. این مقادیر عمومی‌اند (در باینری اپ هم قرار می‌گیرند) و راز
+ * نیستند.
+ */
 export async function publicAuthMethods(env: Env, r: ContentRepository) {
   const current = await getAuthMethods(r, env);
   const methods = AUTH_KEYS.filter(
-    (key) => current[key].enabled && isAuthMethodAvailable(env, key)
-  ).map((key) => ({ key, label: AUTH_METHOD_META[key].label }));
+    (key) => current[key].enabled && isAuthMethodAvailable(env, key, current[key].settings)
+  ).map((key) => {
+    const base: { key: AuthMethodKey; label: string; settings?: Record<string, string> } = {
+      key,
+      label: AUTH_METHOD_META[key].label,
+    };
+    if (key === 'google') {
+      const envFirst = (env.GOOGLE_CLIENT_IDS ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)[0];
+      base.settings = {
+        webClientId: current.google.settings.webClientId?.trim() || envFirst || '',
+        iosClientId: current.google.settings.iosClientId?.trim() || '',
+      };
+    }
+    return base;
+  });
   return { methods, demoMode: methods.some((m) => m.key === 'demo') };
 }
 

@@ -98,7 +98,7 @@ export interface UserProfile {
   /** ایمیل حساب گوگل (اگر با گوگل وارد شده باشد) */
   email?: string | null;
   /** روش ورود کاربر */
-  authProvider?: 'GOOGLE';
+  authProvider?: 'GOOGLE' | 'EMAIL' | 'TELEGRAM';
   firstName: string | null;
   lastName: string | null;
   username: string | null;
@@ -471,8 +471,10 @@ export interface Plan {
 
 export interface AdminUserSummary {
   id: string;
-  /** ایمیل — برای کاربران گوگل */
+  /** ایمیل — برای کاربران گوگل و ایمیل */
   email?: string | null;
+  /** مسیر ورود: GOOGLE | EMAIL | TELEGRAM (قدیمی) */
+  authProvider?: string | null;
   displayName: string;
   username: string | null;
   /** زبان رابط کاربر — مدیر برای نوشتن پیام به زبان همان کاربر لازم دارد */
@@ -674,6 +676,10 @@ export type ApiErrorCode =
   | 'PAYMENT_UNAVAILABLE'
   | 'PAYMENT_VERIFICATION_FAILED'
   | 'INVALID_GOOGLE_TOKEN'
+  | 'METHOD_DISABLED'
+  | 'INVALID_CREDENTIALS'
+  | 'EMAIL_ALREADY_REGISTERED'
+  | 'EMAIL_IN_USE'
   | 'SERVER_MISCONFIGURED';
 
 /** یک واژه در لیست‌های «تثبیت‌شده» / «در حال یادگیری» */

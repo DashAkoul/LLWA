@@ -9,16 +9,29 @@ import { PageHead, useAsync } from '../App';
  * تلگرام ندارند، پس هر عملیاتی که فقط با telegramId کار می‌کرد برای آن‌ها
  * شکست می‌خورد.
  */
+/** برچسب و رنگ مسیر ورود کاربر */
+const PROVIDER_LABEL: Record<string, string> = {
+  GOOGLE: 'گوگل',
+  EMAIL: 'ایمیل',
+  TELEGRAM: 'تلگرام (قدیمی)',
+};
+
+function providerLabel(provider: unknown): string {
+  const key = String(provider ?? 'GOOGLE').toUpperCase();
+  return PROVIDER_LABEL[key] ?? key;
+}
+
 export default function Users() {
   const [q, setQ] = useState('');
+  const [provider, setProvider] = useState('');
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const [planType, setPlanType] = useState('1_MONTH');
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { data, loading, error: loadError, reload } = useAsync(
-    () => adminApi.users({ limit: 50, q: q || undefined }),
-    [q]
+    () => adminApi.users({ limit: 50, q: q || undefined, provider: provider || undefined }),
+    [q, provider]
   );
 
   const users = (data?.users ?? []) as Record<string, unknown>[];
@@ -57,6 +70,17 @@ export default function Users() {
           onChange={(e) => setQ(e.target.value)}
           style={{ width: 220 }}
         />
+        <select
+          value={provider}
+          onChange={(e) => setProvider(e.target.value)}
+          style={{ width: 150, padding: '6px 10px', fontSize: 13 }}
+          aria-label="روش ورود"
+        >
+          <option value="">همهٔ روش‌های ورود</option>
+          <option value="EMAIL">ورود با ایمیل</option>
+          <option value="GOOGLE">ورود با گوگل</option>
+          <option value="TELEGRAM">تلگرام (قدیمی)</option>
+        </select>
         <button className="btn btn-ghost btn-sm" onClick={reload} disabled={loading}>
           به‌روزرسانی
         </button>
@@ -77,6 +101,7 @@ export default function Users() {
               <tr>
                 <th>نام</th>
                 <th>ایمیل</th>
+                <th>روش ورود</th>
                 <th>سطح</th>
                 <th>اشتراک</th>
                 <th>زنجیره</th>
@@ -92,6 +117,11 @@ export default function Users() {
                   <tr key={id}>
                     <td>{String(u.displayName ?? u.firstName ?? '—')}</td>
                     <td className="mono">{String(u.email ?? '—')}</td>
+                    <td>
+                      <span className={u.authProvider === 'EMAIL' ? 'badge badge-ok' : 'badge'}>
+                        {providerLabel(u.authProvider)}
+                      </span>
+                    </td>
                     <td>{String(u.skillLevel ?? '—')}</td>
                     <td>
                       {u.planType ? (

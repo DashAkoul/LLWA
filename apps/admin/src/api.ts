@@ -140,11 +140,12 @@ export const adminApi = {
 
   stats: () => callApi<Record<string, unknown>>('admin-stats'),
 
-  users: (params: { limit?: number; offset?: number; q?: string } = {}) => {
+  users: (params: { limit?: number; offset?: number; q?: string; provider?: string } = {}) => {
     const q: Record<string, string> = {};
     if (params.limit) q.limit = String(params.limit);
     if (params.offset) q.offset = String(params.offset);
     if (params.q) q.q = params.q;
+    if (params.provider) q.provider = params.provider;
     return callApi<{ users: Record<string, unknown>[]; total?: number }>('admin-users', { query: q });
   },
 

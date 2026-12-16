@@ -2,6 +2,8 @@ import {
   googleAuthRequestSchema,
   demoAuthRequestSchema,
   adminAuthRequestSchema,
+  emailAuthRegisterSchema,
+  emailAuthLoginSchema,
 } from '@llwa/shared';
 import { SECURITY } from '@llwa/shared';
 import type { Env, RequestContext } from '../types';
@@ -9,6 +11,16 @@ import { jsonError, jsonSuccess, readJson } from '../lib/response';
 import { verifyGoogleIdToken, type GoogleIdentity } from '../lib/google-auth';
 import { signJwt } from '../lib/jwt';
 import { normalizeSecret } from '../lib/secrets';
+import {
+  DUMMY_PASSWORD_HASH,
+  hashPassword,
+  verifyPassword,
+} from '../lib/password';
+import {
+  getAuthMethods,
+  googleClientIdsFrom,
+  isAuthMethodAvailable,
+} from '../services/platform-settings';
 import {
   ContentRepository,
   toUserProfile,
@@ -19,7 +31,10 @@ import { SupabaseClient } from '../services/supabase';
 /**
  * POST /gate?action=auth-google
  *
- * ورود اپ موبایل با Google idToken — JWT کوتاه‌عمر با هویت `userId`.
+ * ورود اپ موبایل با Google idToken — JWT کوتاه‌مدت با هویت `userId`.
+ *
+ * شناسه‌های کلاینت مجاز از دو جا می‌آیند: secret محیطی `GOOGLE_CLIENT_IDS`
+ * و شناسه‌هایی که ادمین در پنل (روش‌های ورود) وارد کرده است.
  */
 export async function handleAuthGoogle(
   request: Request,
@@ -27,15 +42,25 @@ export async function handleAuthGoogle(
 ): Promise<Response> {
   const { env, requestId } = context;
 
-  const clientIds = (env.GOOGLE_CLIENT_IDS ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const db = new SupabaseClient(env);
+  const repo = new ContentRepository(db, env);
 
+  const methods = await getAuthMethods(repo, env);
+  if (!methods.google.enabled) {
+    return jsonError(
+      'METHOD_DISABLED',
+      'Google sign-in is disabled',
+      requestId,
+      env,
+      403
+    );
+  }
+
+  const clientIds = googleClientIdsFrom(env, methods.google.settings);
   if (clientIds.length === 0) {
     return jsonError(
       'SERVER_MISCONFIGURED',
-      'GOOGLE_CLIENT_IDS is not configured on the server',
+      'Google client IDs are not configured on the server',
       requestId,
       env,
       500
@@ -70,9 +95,6 @@ export async function handleAuthGoogle(
 
   const identity = verification.identity;
 
-  const db = new SupabaseClient(env);
-  const repo = new ContentRepository(db, env);
-
   const detectedLanguage = languageFromGoogleLocale(identity.locale);
 
   const user = await repo.upsertUserByGoogle({
@@ -91,6 +113,151 @@ export async function handleAuthGoogle(
   });
 }
 
+// ═════════════════════════════════════════════════════════════════════
+// ورود با ایمیل و رمز عبور
+// ═════════════════════════════════════════════════════════════════════
+
+function repoOf(env: Env): ContentRepository {
+  return new ContentRepository(new SupabaseClient(env), env);
+}
+
+/** آیا روش ورود با ایمیل در تنظیمات پلتفرم فعال است؟ */
+async function emailMethodEnabled(env: Env, repo: ContentRepository): Promise<boolean> {
+  const methods = await getAuthMethods(repo, env);
+  return methods.email.enabled && isAuthMethodAvailable(env, 'email', methods.email.settings);
+}
+
+/**
+ * POST /gate?action=auth-email-register
+ * body: { email, password, uiLanguage? }
+ *
+ * ثبت‌نام با ایمیل و رمز عبور. اگر ایمیل قبلاً ثبت شده باشد ۴۰۹ برمی‌گردد
+ * (چه با همین روش، چه با گوگل/دمو) تا حساب موجود بازنویسی نشود.
+ */
+export async function handleAuthEmailRegister(
+  request: Request,
+  context: RequestContext
+): Promise<Response> {
+  const { env, requestId } = context;
+
+  const body = await readJson(request);
+  const parsed = emailAuthRegisterSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message ?? 'invalid email or password',
+      requestId,
+      env,
+      400
+    );
+  }
+
+  const repo = repoOf(env);
+  if (!(await emailMethodEnabled(env, repo))) {
+    return jsonError('METHOD_DISABLED', 'Email sign-in is disabled', requestId, env, 403);
+  }
+
+  const { email, password } = parsed.data;
+  const existing = await repo.findUserByEmail(email);
+  if (existing) {
+    if (existing.password_hash) {
+      return jsonError(
+        'EMAIL_ALREADY_REGISTERED',
+        'این ایمیل قبلاً ثبت شده است. وارد شوید.',
+        requestId,
+        env,
+        409
+      );
+    }
+    return jsonError(
+      'EMAIL_IN_USE',
+      'این ایمیل با روش دیگری ثبت شده است. با همان روش وارد شوید.',
+      requestId,
+      env,
+      409
+    );
+  }
+
+  const uiLanguage = parsed.data.uiLanguage ?? 'fa';
+  const passwordHash = await hashPassword(password);
+  try {
+    const user = await repo.createUserWithEmail({
+      email,
+      passwordHash,
+      firstName: email.split('@')[0] ?? 'کاربر',
+      uiLanguage,
+    });
+    return finalizeSession(env, requestId, repo, user, {
+      email,
+      detectedLanguage: uiLanguage,
+    });
+  } catch (err) {
+    // مسابقهٔ دو ثبت‌نام هم‌زمان با یک ایمیل → ایندکس یکتا خطا می‌دهد
+    const message = err instanceof Error ? err.message : '';
+    if (/duplicate|unique|23505/i.test(message)) {
+      return jsonError(
+        'EMAIL_ALREADY_REGISTERED',
+        'این ایمیل قبلاً ثبت شده است. وارد شوید.',
+        requestId,
+        env,
+        409
+      );
+    }
+    throw err;
+  }
+}
+
+/**
+ * POST /gate?action=auth-email-login
+ * body: { email, password }
+ */
+export async function handleAuthEmailLogin(
+  request: Request,
+  context: RequestContext
+): Promise<Response> {
+  const { env, requestId } = context;
+
+  const body = await readJson(request);
+  const parsed = emailAuthLoginSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message ?? 'invalid email or password',
+      requestId,
+      env,
+      400
+    );
+  }
+
+  const repo = repoOf(env);
+  if (!(await emailMethodEnabled(env, repo))) {
+    return jsonError('METHOD_DISABLED', 'Email sign-in is disabled', requestId, env, 403);
+  }
+
+  const { email, password } = parsed.data;
+  const user = await repo.findUserByEmail(email);
+
+  // ⚠️ حتی وقتی کاربر پیدا نشد یک verify ساختگی اجرا می‌شود تا زمان پاسخ
+  // وجود حساب را لو ندهد.
+  const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
+  if (!user || !ok) {
+    return jsonError(
+      'INVALID_CREDENTIALS',
+      'ایمیل یا رمز عبور نادرست است.',
+      requestId,
+      env,
+      401,
+      'errors.invalid_session'
+    );
+  }
+
+  return finalizeSession(env, requestId, repo, user, {
+    googleSub: user.google_sub ?? undefined,
+    email: user.email ?? email,
+    detectedLanguage: user.ui_language ?? 'fa',
+  });
+}
+
 /**
  * POST /gate?action=auth-link
  *
@@ -102,8 +269,8 @@ export async function handleAuthGoogle(
  */
 /** هویت نشست — فقط آنچه برای ساخت JWT لازم است */
 interface SessionIdentity {
-  /** شناسهٔ گوگل (یا شناسهٔ مصنوعی در حالت دمو/پنل) */
-  googleSub: string;
+  /** شناسهٔ گوگل (یا شناسهٔ مصنوعی در حالت دمو/پنل) — برای کاربر ایمیل undefined */
+  googleSub?: string;
   email?: string;
   detectedLanguage: string;
 }
@@ -147,8 +314,8 @@ async function finalizeSession(
     {
       // ⚠️ نام‌ها باید دقیقاً با AuthClaims بخوانند (camelCase).
       // میدلور auth.ts این فیلدها را مستقیم روی context می‌گذارد.
-      // هویت اصلی `userId` است؛ googleSub اختیاری است
-      googleSub: identity.googleSub,
+      // هویت اصلی `userId` است؛ googleSub اختیاری است (کاربر ایمیل ندارد)
+      ...(identity.googleSub ? { googleSub: identity.googleSub } : {}),
       email: identity.email,
       userId: user.id,
       uiLanguage: user.ui_language ?? identity.detectedLanguage,
@@ -406,6 +573,8 @@ export async function handleHealth(
       version: '1.0.0',
       features: {
         googleSignIn: Boolean(env.GOOGLE_CLIENT_IDS),
+        /** ورود با ایمیل و رمز عبور — بدون وابستگی بیرونی، همیشه در دسترس */
+        emailSignIn: true,
         /** MVP: ورود بدون گوگل. در production باید false شود. */
         demoMode: String(env.DEMO_MODE ?? 'false') === 'true',
         adminPanel: Boolean(env.ADMIN_PANEL_PASSWORD),
