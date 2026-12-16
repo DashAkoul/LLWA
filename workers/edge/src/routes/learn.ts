@@ -202,7 +202,9 @@ export async function handleHome(
         day1?.part_1_data && Object.keys(day1.part_1_data as object).length > 0;
       if (day1Ready) {
         await r.activateCycleWithFirstLesson(generatingCycle.id);
-        activeCycle = { ...generatingCycle, status: 'ACTIVE' };
+        // ⚠️ state هم باید به‌روز شود؛ وگرنه همان پاسخ home وضعیت متناقض
+        // «ACTIVE ولی planned» برمی‌گرداند (DB درست بود، DTO کهنه).
+        activeCycle = { ...generatingCycle, status: 'ACTIVE', state: 'active' };
         generatingCycle = null;
         console.log(`[home] activated stuck cycle ${activeCycle.id}`);
       }
