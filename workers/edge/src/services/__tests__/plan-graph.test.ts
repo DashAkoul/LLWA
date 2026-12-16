@@ -43,6 +43,20 @@ describe('buildSkeleton (S3)', () => {
     expect(skeleton.days[6]!.itemCodes).toEqual([]);
   });
 
+  it('gives day 6 and day 7 cycle items to review so every day can be assembled', () => {
+    const skeleton = buildSkeleton({ criteria, dailyMinutes: 15 });
+    const day6 = skeleton.days[5]!;
+    const day7 = skeleton.days[6]!;
+    // آیتم تازه ممنوع، ولی هر دو روز باید محتوای قابل مونتاژ داشته باشند
+    expect(day6.itemCodes).toEqual([]);
+    expect(day7.itemCodes).toEqual([]);
+    expect(day6.reviewCodes.length).toBeGreaterThan(0);
+    expect(day7.reviewCodes.length).toBeGreaterThan(0);
+    for (const d of [day6, day7]) {
+      expect(d.reviewCodes.every((c) => skeleton.itemOrder.includes(c))).toBe(true);
+    }
+  });
+
   it('excludes already mastered items', () => {
     const states = {
       'en:run:1:1': itemState('en:run:1:1', {

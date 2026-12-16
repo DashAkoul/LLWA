@@ -181,6 +181,23 @@ export function buildSkeleton(input: BuildSkeletonInput): CycleSkeleton {
     days[index % teachingCount]!.itemCodes.push(code);
   });
 
+  /**
+   * ⚠️ روز ۶ (انتقال) و روز ۷ (مرور سبک) آیتم **تازه** ندارند، ولی بی‌آیتم
+   * هم نیستند: محتوایشان از آیتم‌های همین چرخه ساخته می‌شود. قبلاً اگر مرور
+   * سررسیدشده‌ای نبود (کاربر تازه‌کار) این دو روز صفر کد داشتند و مونتاژ
+   * قطعی درس را `null` می‌کرد → کل چرخه بی‌صدا به AI برمی‌گشت.
+   */
+  const transferDay = days.find((d) => d.dayNumber === cycleRules.transferDay);
+  if (transferDay && transferDay.reviewCodes.length === 0) {
+    const cap = Math.min(placed.length, Math.max(4, load.newItemCount * 2));
+    transferDay.reviewCodes = placed.slice(0, cap);
+  }
+  const lightDay = days.find((d) => d.dayNumber === cycleRules.lightDay);
+  if (lightDay && lightDay.reviewCodes.length === 0) {
+    const cap = Math.min(placed.length, Math.max(3, load.newItemCount));
+    lightDay.reviewCodes = placed.slice(0, cap);
+  }
+
   return {
     days,
     itemOrder: placed,
