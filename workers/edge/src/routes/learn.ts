@@ -2708,9 +2708,13 @@ async function runCurriculumCycleGeneration(
     });
   }
 
-  await r.activateCycle(cycleId);
-  // ماشین حالت ۶ حالته: چرخهٔ تازه‌فعال‌شده در وضعیت «active» است
+  /**
+   * ⚠️ ترتیب: اول `state` بعد `status`. اگر برعکس باشد، بین دو نوشتن یک
+   * پنجرهٔ کوتاه وجود دارد که چرخه ACTIVE است ولی state هنوز `planned` —
+   * هر خواننده‌ای (اپ، تست) در آن لحظه وضعیت متناقض می‌بیند.
+   */
   await r.setCycleState(cycleId, 'active').catch(() => undefined);
+  await r.activateCycle(cycleId);
   return { ok: true };
 }
 
